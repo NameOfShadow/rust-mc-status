@@ -6,6 +6,7 @@ COMMIT_GUIDE.md
 COMMIT_MESSAGE.md
 commit_v2.0.0.sh
 prepare_commit.sh
+PUSH_INSTRUCTIONS.md
 
 # IDE files
 .vscode/
