@@ -1,2 +1,21 @@
 /target
 /.idea
+
+# Temporary commit files
+COMMIT_GUIDE.md
+COMMIT_MESSAGE.md
+commit_v2.0.0.sh
+prepare_commit.sh
+
+# IDE files
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+*.pdb
