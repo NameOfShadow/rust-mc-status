@@ -2,55 +2,111 @@
 
 [![Crates.io](https://img.shields.io/crates/v/rust-mc-status)](https://crates.io/crates/rust-mc-status)
 [![Documentation](https://docs.rs/rust-mc-status/badge.svg)](https://docs.rs/rust-mc-status)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/NameOfShadow/rust-mc-status/blob/main/LICENSE)
+[![Version](https://img.shields.io/badge/version-3.0.0-brightgreen.svg)](CHANGELOG.md)
 
-Высокопроизводительная асинхронная Rust библиотека для проверки статуса серверов Minecraft Java Edition и Bedrock Edition.
+Высокопроизводительная асинхронная Rust-библиотека для проверки статуса серверов Minecraft Java Edition и Bedrock Edition.
+
+---
+
+## 🎉 v3.0.0 — выпуск 2026-07-01
+
+Крупный рефакторинг с акцентом на эргономику, производительность и расширяемость. **Ломающие изменения** относительно 2.x — см. [руководство по миграции](CHANGELOG.md#migration-guide-2x--300).
+
+**Главное:**
+
+- **Builder API** — `McClient::builder().timeout(...).response_cache(...).build()` вместо разрозненных `with_*`.
+- **Fluent-пинги** — `client.java("addr").timeout(3s).await?` и `.is_online()` на каждый запрос.
+- **Response-кэш с дедупликацией in-flight запросов** — одновременные пинги одного сервера сходятся в один сетевой запрос; попадание в кэш — ~0 мс.
+- **Двухуровневая иерархия ошибок** — `McError::Network(NetworkError::Timeout)` и т.п. для точного матчинга и retry-политик.
+- **Поддержка прокси** *(feature = "proxy")* — SOCKS5 (опционально с UDP для Bedrock) и HTTP CONNECT, с авторизацией.
+- **Tower-интеграция** *(feature = "tower")* — `McService` и `McRetryPolicy` встраиваются в экосистему Tower.
+- **Слоистая структура `src/`** — `client/`, `core/`, `models/`, `protocol/`, `proxy/`, `status/` для удобной навигации.
+- **Без оверхеда по умолчанию** — без опциональных фич не подтягиваются tower, pin-project и tokio-socks.
+- **149 тестов в 8 интеграционных файлах** — парсинг DNS, декодеры Bedrock/Java, иерархия ошибок, response-кэш, конфиг прокси, форматирование MOTD.
+
+Полные релиз-ноты и руководство по миграции — в [CHANGELOG.md](CHANGELOG.md).
+
+---
 
 ## Возможности
 
-*   **Поддержка двух протоколов**: Пинг серверов Minecraft Java Edition (`25565`) и Bedrock Edition (`19132`)
-*   **Асинхронность**: Построена на Tokio для неблокирующих операций и высокой параллельности
-*   **Массовые запросы**: Параллельная проверка множества серверов с настраиваемыми лимитами параллельности
-*   **Кэширование DNS**: Автоматическое кэширование DNS запросов и SRV записей для уменьшения задержек
-*   **Поддержка SRV записей**: Автоматическое разрешение SRV записей для Java серверов (имитирует поведение клиента Minecraft)
-*   **Структурированные данные**: Возвращает богатые структурированные, сериализуемые данные (с использованием `serde`), включая информацию о версии, количество игроков, MOTD, карту, режим игры, плагины, моды и многое другое
-*   **Работа с иконками**: Удобное получение и сохранение иконки сервера (только Java Edition)
-*   **Надежная обработка ошибок**: Полноценные типы ошибок с использованием `thiserror`
-*   **Расширенная информация**: Подробные данные о плагинах, модах, DNS и другом
-*   **Высокая производительность**: Оптимизирована с пулом соединений, кэшированием DNS и эффективным использованием памяти
+- **Поддержка двух протоколов** — пинг Java Edition (порт `25565`) и Bedrock Edition (порт `19132`)
+- **Удобный Builder API** — `client.java("addr").timeout(3s).await?` с таймаутом на уровне запроса
+- **Типизированные обёртки** — `JavaServerStatus` и `BedrockServerStatus` с методами для каждой редакции
+- **Фасадные функции** — `ping_java("addr").await?` без создания клиента
+- **Tower Middleware** *(опциональная фича)* — rate limiting, retry, буферизация, трейсинг через экосистему Tower
+- **Async/Await** — построена на Tokio для неблокирующих операций и высокой параллельности
+- **Массовые запросы** — параллельная проверка множества серверов с настраиваемым лимитом
+- **LRU DNS-кэш** — DNS и SRV-записи кэшируются с автоматическим вытеснением (по умолчанию 1024 записи)
+- **Поддержка SRV-записей** — автоматический SRV-запрос для Java-серверов, как в официальном клиенте
+- **JSON-сериализация** — все типы статуса реализуют `serde::Serialize`; favicon и raw data исключены автоматически
+- **Форматирование MOTD** — `motd_clean()` убирает `§`-коды; `truncate_str()` безопасно обрезает Unicode
+- **Zero-Panic дизайн** — все данные от сервера валидируются перед использованием
+- **SmallVec оптимизация** — список игроков, плагинов и модов хранится на стеке для малых размеров
+- **Zero-cost без Tower** — стандартная сборка не тянет tower, async-trait и pin-project
 
 ## Установка
 
-Добавьте в ваш `Cargo.toml`:
-
 ```toml
 [dependencies]
-rust-mc-status = "2.0.0"
+rust-mc-status = "3.0.0"
 tokio = { version = "*", features = ["full"] }
+```
+
+Для Tower middleware (rate limiting, retry, буферизация, трейсинг):
+
+```toml
+rust-mc-status = { version = "3.0.0", features = ["tower"] }
 ```
 
 ## Быстрый старт
 
-### Базовое использование
+### Одна строка — без клиента
 
 ```rust
-use rust_mc_status::{McClient, ServerEdition};
+use rust_mc_status::{ping_java, ping_bedrock, StatusExt};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let status = ping_java("mc.hypixel.net").await?;
+    println!("{}", status);                    // "mc.hypixel.net [42 ms] 32000/200000 — Hypixel Network"
+    println!("{}", status.display_players());  // "32000/200000"
+    println!("{}", status.motd_clean());       // MOTD без §-кодов
+    Ok(())
+}
+```
+
+### Клиент с настройками
+
+```rust
+use rust_mc_status::{McClient, StatusExt};
 use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = McClient::new()
-        .with_timeout(Duration::from_secs(5))
-        .with_max_parallel(10);
+        .with_timeout(Duration::from_secs(10))
+        .with_max_parallel(20)
+        .with_cache_size(2048);
 
-    // Пинг Java сервера (автоматически использует SRV lookup, если порт не указан)
-    let status = client.ping("mc.hypixel.net", ServerEdition::Java).await?;
-    println!("Сервер онлайн: {}", status.online);
-    println!("Задержка: {:.2} мс", status.latency);
-    
-    if let Some((online, max)) = status.players() {
-        println!("Игроки: {}/{}", online, max);
-    }
+    // Типизированный статус Java
+    let java = client.java("mc.hypixel.net").await?;
+    println!("Версия   : {}", java.version());
+    println!("Игроки   : {}", java.display_players());
+    println!("Задержка : {:.0} мс", java.latency_ms());
+    println!("MOTD     : {}", java.motd_clean());
+
+    // Таймаут на уровне запроса — конфиг клиента не меняется
+    let fast = client.java("mc.hypixel.net")
+        .timeout(Duration::from_secs(3))
+        .await?;
+    println!("Быстрая проверка: {} мс", fast.latency_ms() as u32);
+
+    // Типизированный статус Bedrock
+    let bedrock = client.bedrock("geo.hivebedrock.network:19132").await?;
+    println!("Редакция : {}", bedrock.edition());
+    println!("Игроки   : {}", bedrock.display_players());
 
     Ok(())
 }
@@ -65,210 +121,254 @@ use rust_mc_status::{McClient, ServerEdition, ServerInfo};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = McClient::new();
     let servers = vec![
-        ServerInfo {
-            address: "mc.hypixel.net".to_string(),
-            edition: ServerEdition::Java,
-        },
-        ServerInfo {
-            address: "geo.hivebedrock.network:19132".to_string(),
-            edition: ServerEdition::Bedrock,
-        },
+        ServerInfo { address: "mc.hypixel.net".into(),                edition: ServerEdition::Java },
+        ServerInfo { address: "geo.hivebedrock.network:19132".into(), edition: ServerEdition::Bedrock },
     ];
 
-    let results = client.ping_many(&servers).await;
-    for (server, result) in results {
+    for (server, result) in client.ping_many(&servers).await {
         match result {
-            Ok(status) => println!("{}: Онлайн ({}мс)", server.address, status.latency),
-            Err(e) => println!("{}: Ошибка - {}", server.address, e),
+            Ok(s)  => println!("{}: онлайн ({:.0} мс)", server.address, s.latency),
+            Err(e) => println!("{}: {}", server.address, e),
         }
     }
-    
     Ok(())
 }
 ```
 
-## Поддержка SRV записей
-
-При пинге Java серверов без явного указания порта библиотека автоматически выполняет SRV DNS запрос для `_minecraft._tcp.{hostname}`. Это имитирует поведение официального клиента Minecraft.
-
-### Как это работает
-
-1. **Без явного порта** (например, `"mc.hypixel.net"`):
-   - Запрашивает SRV записи для `_minecraft._tcp.mc.hypixel.net`
-   - Если найдено, использует целевой хост и порт из SRV записи
-   - Если не найдено, использует порт по умолчанию (25565)
-   - Результаты кэшируются на 5 минут
-
-2. **С явным портом** (например, `"mc.hypixel.net:25565"`):
-   - Полностью пропускает SRV lookup
-   - Использует указанный хост и порт напрямую
-
-### Пример
+### JSON-сериализация
 
 ```rust
-use rust_mc_status::{McClient, ServerEdition};
+let status = client.java("mc.hypixel.net").await?;
+let json = serde_json::to_string(&status)?;         // компактный
+let json = serde_json::to_string_pretty(&status)?;  // форматированный
+// favicon и raw_data исключены автоматически
+```
+
+### Выбор редакции в рантайме
+
+```rust
+let edition: ServerEdition = "java".parse()?;
+
+// Полный статус
+let status = client.server("mc.hypixel.net", edition).await?;
+
+// Только проверка доступности — без парсинга статуса
+let online = client.server("mc.hypixel.net", edition)
+    .timeout(Duration::from_secs(3))
+    .is_online()
+    .await;
+```
+
+### Кастомные типы адресов
+
+```rust
+struct ServerId(String);
+impl From<ServerId> for String { fn from(s: ServerId) -> Self { s.0 } }
+
+let status = client.java(ServerId("mc.hypixel.net".into())).await?;
+```
+
+## Tower Middleware
+
+Подключается через `features = ["tower"]`. Преобразует `McClient` в стандартный `tower::Service`, совместимый со всей экосистемой Tower — rate limiting, retry, буферизация, `tower-http` трейсинг, любой `tower::Layer`.
+
+```rust
+use tower::{ServiceBuilder, ServiceExt};
+use rust_mc_status::{McClient, McRetryPolicy, PingRequestTower};
+use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = McClient::new();
+    let mut svc = ServiceBuilder::new()
+        .buffer(64)                                      // Clone + параллельность
+        .rate_limit(100, Duration::from_secs(1))         // 100 запросов/сек
+        .retry(McRetryPolicy::new(3))                    // 3 попытки при таймауте/ошибке соединения
+        .service(McClient::new().into_service());
 
-    // Это выполнит SRV lookup для _minecraft._tcp.example.com
-    let status = client.ping("example.com", ServerEdition::Java).await?;
-
-    // Это пропустит SRV lookup и использует порт 25565 напрямую
-    let status = client.ping("example.com:25565", ServerEdition::Java).await?;
-
+    svc.ready().await?;
+    let resp = svc.call(PingRequestTower::java("mc.hypixel.net")).await?;
+    println!("{:.0} мс", resp.status.latency);
     Ok(())
 }
+```
+
+### Кастомный Tower Layer
+
+Реализуй `tower::Layer` для логирования, метрик или любого другого middleware:
+
+```rust
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use tower::{Layer, Service};
+use rust_mc_status::{McError, PingRequestTower, PingResponseTower};
+
+#[derive(Clone)]
+struct LogLayer;
+
+impl<S> Layer<S> for LogLayer {
+    type Service = LogService<S>;
+    fn layer(&self, inner: S) -> LogService<S> { LogService { inner } }
+}
+
+#[derive(Clone)]
+struct LogService<S> { inner: S }
+
+impl<S> Service<PingRequestTower> for LogService<S>
+where
+    S: Service<PingRequestTower, Response = PingResponseTower, Error = McError> + Send,
+    S::Future: Send + 'static,
+{
+    type Response = PingResponseTower;
+    type Error    = McError;
+    type Future   = Pin<Box<dyn Future<Output = Result<PingResponseTower, McError>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), McError>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, req: PingRequestTower) -> Self::Future {
+        println!("→ {}", req.address);
+        let fut = self.inner.call(req);
+        Box::pin(async move {
+            let resp = fut.await?;
+            println!("{:.0} мс", resp.status.latency);
+            Ok(resp)
+        })
+    }
+}
+
+// Использование
+let mut svc = ServiceBuilder::new()
+    .layer(LogLayer)
+    .service(McClient::new().into_service());
+```
+
+## Поддержка SRV-записей
+
+При пинге Java-сервера **без явного порта** библиотека запрашивает `_minecraft._tcp.{hostname}` — точно так же, как официальный клиент Minecraft. Результаты кэшируются на 5 минут.
+
+```rust
+// SRV-запрос выполняется автоматически
+let status = client.java("hypixel.net").await?;
+
+// Явный порт — SRV-запрос пропускается
+let status = client.java("mc.hypixel.net:25565").await?;
+```
+
+## Форматирование MOTD
+
+```rust
+use rust_mc_status::strip_formatting;
+
+let raw = "§aHypixel §c[1.8/1.21]";
+println!("{}", strip_formatting(raw)); // "Hypixel [1.8/1.21]"
+
+// Или через метод обёртки
+let status = client.java("mc.hypixel.net").await?;
+println!("{}", status.motd_clean()); // тот же результат
 ```
 
 ## Примеры
 
-Библиотека включает несколько примеров программ:
-
-*   **`basic_usage.rs`** - Базовые запросы статуса серверов и обработка ошибок
-*   **`advanced_usage.rs`** - Продвинутые возможности, включая массовые запросы, плагины, моды и иконки
-*   **`srv_lookup_example.rs`** - Подробная демонстрация работы с SRV записями
-*   **`performance_test.rs`** - Тестирование производительности и скорости
-*   **`cache_management.rs`** - Управление кешем и статистика
-
-Запуск примеров:
+| Пример | Описание |
+|---|---|
+| `basic_usage` | Базовый API: фасад, типизированный статус, таймаут на запрос, сериализация |
+| `advanced_usage` | Массовые запросы, плагины, моды, сохранение favicon |
+| `cache_management` | Статистика LRU-кэша, cold/warm замеры, `clear_caches()` |
+| `tower_usage` | Tower middleware: rate limiting, retry, buffer, кастомный Layer |
+| `srv_lookup_example` | Поведение SRV-записей |
+| `performance_test` | Бенчмарк (запускать с `--release`) |
 
 ```bash
 cargo run --example basic_usage
-cargo run --example advanced_usage
-cargo run --example srv_lookup_example
-cargo run --example performance_test --release  # Используйте --release для точных измерений производительности
 cargo run --example cache_management
+cargo run --example tower_usage --features tower
+cargo run --example performance_test --release
 ```
 
-## Документация API
+## Справочник API
 
-### McClient
+### Builder-методы `McClient`
 
-Основной клиент для выполнения запросов статуса серверов.
+| Метод | Описание |
+|---|---|
+| `new()` | Настройки по умолчанию (10 с таймаут, 10 параллельных, 1024 кэш) |
+| `with_timeout(Duration)` | Глобальный таймаут запроса |
+| `with_max_parallel(usize)` | Максимум параллельных пингов в `ping_many` |
+| `with_cache_size(usize)` | Ёмкость LRU-кэша для DNS и SRV |
+| `into_service()` *(tower)* | Преобразовать в `McService` для Tower middleware |
 
-```rust
-let client = McClient::new()
-    .with_timeout(Duration::from_secs(5))      // Установить таймаут запроса
-    .with_max_parallel(10);                     // Установить максимум параллельных запросов
-```
+### Методы пинга
 
-**Методы:**
-*   `new()` - Создать новый клиент с настройками по умолчанию
-*   `with_timeout(timeout)` - Установить таймаут запроса
-*   `with_max_parallel(max)` - Установить максимальное количество параллельных запросов
-*   `timeout()` - Получить текущий таймаут запроса
-*   `max_parallel()` - Получить максимальное количество параллельных запросов
-*   `ping(address, edition)` - Пинг одного сервера
-*   `ping_java(address)` - Пинг Java Edition сервера
-*   `ping_bedrock(address)` - Пинг Bedrock Edition сервера
-*   `ping_many(servers)` - Пинг множества серверов параллельно
-*   `clear_dns_cache()` - Очистить DNS кеш
-*   `clear_srv_cache()` - Очистить кеш SRV записей
-*   `clear_all_caches()` - Очистить все кеши
-*   `cache_stats()` - Получить статистику кеша
-*   `resolve_dns_timed(host, port)` - Разрешить DNS и измерить время резолва (полезно для бенчмарков кеша)
-*   `is_online(address, edition)` - Быстрая проверка доступности сервера (быстрее чем `ping`)
+| Метод | Возвращает | Примечание |
+|---|---|---|
+| `client.java(addr)` | `JavaPingBuilder` | Поддерживает `.timeout(d).await` |
+| `client.bedrock(addr)` | `BedrockPingBuilder` | Поддерживает `.timeout(d).await` |
+| `client.server(addr, edition)` | `ServerPingBuilder` | Рантайм-редакция; `.is_online().await` |
+| `client.ping_many(&[ServerInfo])` | `Vec<(ServerInfo, Result<ServerStatus>)>` | Параллельный батч |
+| `ping_java(addr)` | `Result<JavaServerStatus>` | Глобальный клиент, без настройки |
+| `ping_bedrock(addr)` | `Result<BedrockServerStatus>` | Глобальный клиент, без настройки |
 
-### ServerStatus
+### Tower-типы *(feature = "tower")*
 
-Результат успешного пинга.
+| Тип | Описание |
+|---|---|
+| `McService` | `tower::Service<PingRequestTower>` — обёртка над `McClient` |
+| `McRetryPolicy` | Retry при `Timeout` / `ConnectionError`; настраиваемое число попыток |
+| `PingRequestTower` | Тип запроса с конструкторами `.java(addr)` / `.bedrock(addr)` |
+| `PingResponseTower` | Ответ, содержащий `status: ServerStatus` |
 
-```rust
-pub struct ServerStatus {
-    pub online: bool,              // Онлайн ли сервер
-    pub ip: String,                // Разрешенный IP адрес
-    pub port: u16,                 // Порт сервера
-    pub hostname: String,          // Оригинальное имя хоста
-    pub latency: f64,              // Задержка в миллисекундах
-    pub dns: Option<DnsInfo>,      // DNS информация
-    pub data: ServerData,          // Данные, специфичные для сервера
-}
+### Методы `JavaServerStatus`
 
-impl ServerStatus {
-    pub fn players(&self) -> Option<(i64, i64)>;  // Получить (онлайн, максимум) игроков
-}
-```
+`motd()`, `motd_clean()`, `version()`, `players_online()`, `players_max()`, `display_players()`, `favicon()`, `save_favicon(path)`, `ip()`, `port()`, `hostname()`, `latency_ms()`, `is_online()`, `raw()`
 
-### JavaStatus
+### Методы `BedrockServerStatus`
 
-Информация о Java Edition сервере.
+`motd()`, `motd_clean()`, `motd2()`, `motd2_clean()`, `edition()`, `version()`, `players_online()`, `players_max()`, `display_players()`, `game_mode()`, `ip()`, `port()`, `hostname()`, `latency_ms()`, `is_online()`, `raw()`
 
-```rust
-pub struct JavaStatus {
-    pub version: JavaVersion,       // Информация о версии
-    pub players: JavaPlayers,       // Информация об игроках
-    pub description: String,        // Описание сервера (MOTD)
-    pub favicon: Option<String>,    // Иконка в формате base64
-    pub map: Option<String>,        // Название текущей карты
-    pub gamemode: Option<String>,   // Режим игры
-    pub software: Option<String>,   // ПО сервера
-    pub plugins: Option<Vec<JavaPlugin>>,  // Список плагинов
-    pub mods: Option<Vec<JavaMod>>,        // Список модов
-}
+### Утилиты
 
-impl JavaStatus {
-    pub fn save_favicon(&self, filename: &str) -> Result<(), McError>;
-}
-```
+| Функция | Описание |
+|---|---|
+| `strip_formatting(s)` | Убрать `§X`-коды Minecraft, схлопнуть пробелы |
+| `truncate_str(s, n)` | Обрезать до `n` Unicode-символов (без паник) |
 
-### BedrockStatus
+### Методы кэша (все `async`)
 
-Информация о Bedrock Edition сервере.
-
-```rust
-pub struct BedrockStatus {
-    pub edition: String,            // Издание Minecraft
-    pub motd: String,               // Сообщение дня
-    pub version: String,            // Версия сервера
-    pub online_players: String,     // Количество онлайн игроков
-    pub max_players: String,        // Максимальное количество игроков
-    pub map: Option<String>,        // Название текущей карты
-    pub software: Option<String>,   // ПО сервера
-    pub game_mode: String,          // Режим игры
-    // ... и многое другое
-}
-```
+`cache_stats().await`, `clear_caches().await`
 
 ## Обработка ошибок
-
-Библиотека предоставляет полноценные типы ошибок:
 
 ```rust
 use rust_mc_status::McError;
 
-match client.ping("server.com", ServerEdition::Java).await {
-    Ok(status) => println!("Сервер онлайн!"),
-    Err(McError::Timeout) => println!("Запрос превысил время ожидания"),
-    Err(McError::DnsError(msg)) => println!("DNS ошибка: {}", msg),
-    Err(McError::ConnectionError(msg)) => println!("Ошибка подключения: {}", msg),
-    Err(e) => println!("Другая ошибка: {}", e),
+match client.java("server.com").await {
+    Ok(s)                              => println!("онлайн: {}", s.display_players()),
+    Err(McError::Timeout)              => println!("таймаут"),
+    Err(McError::DnsError(msg))        => println!("DNS: {}", msg),
+    Err(McError::ConnectionError(msg)) => println!("соединение: {}", msg),
+    Err(e)                             => println!("ошибка: {}", e),
 }
 ```
 
-См. [документацию](https://docs.rs/rust-mc-status) для полного списка типов ошибок.
-
 ## Производительность
 
-Библиотека оптимизирована для производительности:
-
-*   **Кэширование DNS**: DNS запросы и SRV записи кэшируются на 5 минут
-*   **Пул соединений**: Эффективное управление соединениями
-*   **Параллельная обработка**: Массовые запросы выполняются параллельно с настраиваемыми лимитами
-*   **Эффективное использование памяти**: Предварительно выделенные буферы и эффективные структуры данных
-*   **Асинхронный I/O**: Неблокирующие I/O операции с использованием Tokio
+- DNS и SRV-записи кэшируются на 5 минут с LRU-вытеснением — без утечек памяти
+- `tokio::sync::RwLock` позволяет одновременное чтение с минимальной конкуренцией
+- `SmallVec` для списка игроков (≤ 12), плагинов (≤ 8) и модов (≤ 8) — хранение на стеке
+- `.timeout()` на уровне запроса снижает хвостовую латентность без изменения конфига клиента
+- `ping_bedrock` использует UDP; `ping_java` использует TCP с `TCP_NODELAY`
+- Стандартная сборка не включает tower/async-trait/pin-project — только с `features = ["tower"]`
 
 ## Лицензия
 
-Этот проект лицензирован по лицензии MIT - подробности в файле [LICENSE](LICENSE).
+MIT — см. [LICENSE](LICENSE).
 
-## Вклад
+## Вклад в проект
 
-Вклад приветствуется! Пожалуйста, не стесняйтесь отправлять Pull Request.
+Pull request'ы приветствуются.
 
 ## Версия
 
-Текущая версия: **2.0.0**
-
-См. [CHANGELOG.md](CHANGELOG.md) для подробной истории версий, новых возможностей и руководства по миграции.
+Текущая версия: **3.0.0** (выпущена 2026-07-01) — см. [CHANGELOG.md](CHANGELOG.md) для полной истории и руководства по миграции.

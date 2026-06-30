@@ -14,9 +14,10 @@ use std::time::Duration;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create a client with optimized settings
-    let client = McClient::new()
-        .with_timeout(Duration::from_secs(5))
-        .with_max_parallel(10);
+    let client = McClient::builder()
+        .timeout(Duration::from_secs(10))
+        .max_parallel(10)
+        .build();
 
     println!("=== Advanced Usage Examples ===\n");
 
@@ -27,7 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             edition: ServerEdition::Java,
         },
         ServerInfo {
-            address: "geo.hivebedrock.network:19132".to_string(),
+            address: "geo.hivebedrock.network".to_string(),
             edition: ServerEdition::Bedrock,
         },
     ];
@@ -174,9 +175,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             bedrock_status.game_mode, 
                             bedrock_status.game_mode_numeric);
                         println!("  Server UID: {}", bedrock_status.server_uid);
-                        println!("  Ports: IPv4={}, IPv6={}", 
-                            bedrock_status.port_ipv4, 
+                        println!("  Ports: IPv4={:?}, IPv6={:?}",
+                            bedrock_status.port_ipv4,
                             bedrock_status.port_ipv6);
+                    }
+                    rust_mc_status::ServerData::Legacy(_) => {
+                        println!("Legacy Server (pre-1.7 protocol)");
+                    }
+                    rust_mc_status::ServerData::Query(_) => {
+                        println!("Query Protocol Response");
                     }
                 }
             }

@@ -1,15 +1,23 @@
+# Rust build artifacts
 /target
+**/*.rs.bk
+*.pdb
+
+# Cargo lock — omitted for library crates (per Cargo docs)
+Cargo.lock
+
+# Coverage / profiling
+*.profraw
+*.profdata
+
+# Local backups
+/backups
+
+# Editor / IDE
 /.idea
-
-# Temporary commit files
-COMMIT_GUIDE.md
-COMMIT_MESSAGE.md
-commit_v2.0.0.sh
-prepare_commit.sh
-PUSH_INSTRUCTIONS.md
-
-# IDE files
-.vscode/
+/.vscode
+/.cargo
+/.claude
 *.swp
 *.swo
 *~
@@ -18,5 +26,15 @@ PUSH_INSTRUCTIONS.md
 .DS_Store
 Thumbs.db
 
-# Build artifacts
-*.pdb
+# Temporary release / commit helpers
+COMMIT_GUIDE.md
+COMMIT_MESSAGE.md
+PUSH_INSTRUCTIONS.md
+commit_*.sh
+prepare_commit.sh
+
+# Secrets
+.env
+.env.*
+!.env.example
+

@@ -1,242 +1,260 @@
-//! Error types for the Minecraft server status library.
+//! Error types for the rust-mc-status library.
 //!
-//! This module provides comprehensive error handling using [`thiserror`] for
-//! all operations that can fail during server status queries.
+//! ## Hierarchy
 //!
-//! # Example
+//! [`McError`] is the top-level error type.  Each variant wraps a sub-error
+//! that categorises the failure more precisely:
 //!
-//! ```no_run
-//! use rust_mc_status::{McClient, ServerEdition, McError};
-//!
-//! #[tokio::main]
-//! async fn main() -> Result<(), McError> {
-//!     let client = McClient::new();
-//!
-//!     match client.ping("invalid-server", ServerEdition::Java).await {
-//!         Ok(status) => println!("Server is online!"),
-//!         Err(McError::Timeout) => println!("Request timed out"),
-//!         Err(McError::DnsError(msg)) => println!("DNS error: {}", msg),
-//!         Err(e) => println!("Other error: {}", e),
-//!     }
-//!
-//!     Ok(())
-//! }
+//! ```text
+//! McError
+//! ├── Network(NetworkError)   — DNS lookup, TCP/UDP connect, timeout
+//! ├── Protocol(ProtocolError) — malformed packets, JSON, UTF-8, Base64
+//! ├── Config(ConfigError)     — bad address string, invalid port, unknown edition
+//! ├── Io(std::io::Error)      — OS-level I/O (file write, socket error)
+//! └── Proxy(ProxyError)       — SOCKS5/HTTP proxy failures  [feature = "proxy"]
 //! ```
+//!
+//! ## Matching
+//!
+//! Match at the top level for broad handling, or pattern-match into sub-errors
+//! for fine-grained control:
+//!
+//! ```rust,no_run
+//! use rust_mc_status::{McClient, McError, StatusExt};
+//! use rust_mc_status::error::{NetworkError, ProtocolError, ConfigError};
+//!
+//! # #[tokio::main] async fn main() {
+//! let client = McClient::builder().build();
+//! match client.java("mc.hypixel.net").await {
+//!     Ok(s)  => println!("online: {}", s.display_players()),
+//!     // Broad match — catches any network failure
+//!     Err(McError::Network(e)) => println!("network: {e}"),
+//!     // Specific match — only DNS failures
+//!     Err(McError::Network(NetworkError::Dns(msg))) => println!("DNS: {msg}"),
+//!     // Config errors are always the caller's fault
+//!     Err(McError::Config(ConfigError::InvalidPort(p))) => println!("bad port: {p}"),
+//!     Err(e) => println!("other: {e}"),
+//! }
+//! # }
+//! ```
+//!
+//! ## Retry guidance
+//!
+//! | Variant | Retryable? |
+//! |---------|-----------|
+//! | `Network::Timeout` | Yes — server may be temporarily overloaded |
+//! | `Network::Connection` | Yes — transient network hiccup |
+//! | `Network::Dns` | No — unlikely to resolve immediately |
+//! | `Protocol::*` | No — same response on retry |
+//! | `Config::*` | No — fix the input |
+//! | `Proxy::*` | No — fix proxy configuration |
 
 use thiserror::Error;
 
-/// Errors that can occur during Minecraft server status queries.
+// ─── McError ─────────────────────────────────────────────────────────────────
+
+/// Top-level error type returned by all fallible operations in this library.
 ///
-/// All errors implement `std::error::Error` and can be easily converted to
-/// user-friendly error messages using the `Display` trait.
-///
-/// # Error Types
-///
-/// - **DnsError**: DNS resolution failed (e.g., hostname not found)
-/// - **ConnectionError**: Failed to establish connection to server
-/// - **Timeout**: Request timed out
-/// - **InvalidResponse**: Server returned invalid or malformed data
-/// - **IoError**: I/O error occurred (wrapped `std::io::Error`)
-/// - **JsonError**: Failed to parse JSON response (wrapped `serde_json::Error`)
-/// - **Utf8Error**: Invalid UTF-8 in server response
-/// - **Base64Error**: Failed to decode base64 data (e.g., favicon)
-/// - **InvalidEdition**: Invalid server edition specified
-/// - **InvalidPort**: Invalid port number in address
-/// - **InvalidAddress**: Invalid address format
+/// See the [module documentation](self) for matching examples and retry
+/// guidance.
 #[derive(Error, Debug)]
 pub enum McError {
-    /// DNS resolution failed.
+    /// A network-layer failure: DNS lookup, TCP/UDP connect, or timeout.
     ///
-    /// This error occurs when the hostname cannot be resolved to an IP address,
-    /// or when an SRV record lookup fails.
+    /// See [`NetworkError`] for specific variants.
+    #[error(transparent)]
+    Network(#[from] NetworkError),
+
+    /// A protocol-level failure: the server sent a response that could not
+    /// be parsed.
     ///
-    /// # Example
+    /// See [`ProtocolError`] for specific variants.
+    #[error(transparent)]
+    Protocol(#[from] ProtocolError),
+
+    /// An OS-level I/O error, e.g. a file could not be written when saving
+    /// a favicon.
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+
+    /// An invalid configuration value was provided by the caller.
     ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # fn example() -> Result<(), McError> {
-    /// Err(McError::DnsError("Hostname not found".to_string()))
-    /// # }
-    /// ```
+    /// See [`ConfigError`] for specific variants.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+
+    /// A SOCKS5 or HTTP CONNECT proxy error.
+    ///
+    /// Only produced when the `proxy` feature is enabled.
+    /// See [`ProxyError`] for specific variants.
+    #[cfg(feature = "proxy")]
+    #[error(transparent)]
+    Proxy(#[from] ProxyError),
+}
+
+// ─── NetworkError ─────────────────────────────────────────────────────────────
+
+/// Errors that occur at the network layer before any Minecraft protocol is spoken.
+#[derive(Error, Debug)]
+pub enum NetworkError {
+    /// DNS hostname resolution failed.
+    ///
+    /// Possible causes: hostname does not exist (`NXDOMAIN`), DNS server
+    /// unreachable, SRV lookup timed out.
     #[error("DNS resolution failed: {0}")]
-    DnsError(String),
+    Dns(String),
 
-    /// Connection to server failed.
+    /// TCP (Java) or UDP (Bedrock) connection could not be established.
     ///
-    /// This error occurs when a TCP/UDP connection cannot be established,
-    /// typically due to network issues or the server being unreachable.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # fn example() -> Result<(), McError> {
-    /// Err(McError::ConnectionError("Connection refused".to_string()))
-    /// # }
-    /// ```
+    /// Possible causes: server is offline, firewall blocking the port,
+    /// wrong port number.
     #[error("Connection failed: {0}")]
-    ConnectionError(String),
+    Connection(String),
 
-    /// Request timed out.
+    /// The operation did not complete within the configured timeout.
     ///
-    /// This error occurs when the server does not respond within the configured
-    /// timeout duration. You can adjust the timeout using `McClient::with_timeout`.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McClient;
-    /// # use std::time::Duration;
-    /// # #[tokio::main]
-    /// # async fn main() {
-    /// let client = McClient::new().with_timeout(Duration::from_secs(2));
-    /// // If server doesn't respond within 2 seconds, Timeout error is returned
-    /// # }
-    /// ```
-    #[error("Timeout occurred")]
+    /// Adjust the timeout via
+    /// [`McClientBuilder::timeout`](crate::McClientBuilder::timeout) or the
+    /// per-request `.timeout()` method on ping builders.
+    #[error("Request timed out")]
     Timeout,
+}
 
-    /// Server returned invalid or malformed response.
+// ─── ProtocolError ────────────────────────────────────────────────────────────
+
+/// Errors that occur while speaking the Minecraft wire protocol.
+///
+/// These errors indicate the server returned something unexpected —
+/// retrying the same request will almost certainly produce the same result.
+#[derive(Error, Debug)]
+pub enum ProtocolError {
+    /// The server's response did not match the expected packet format.
     ///
-    /// This error occurs when the server response does not match the expected
-    /// protocol format, or contains invalid data.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # fn example() -> Result<(), McError> {
-    /// Err(McError::InvalidResponse("Response too short".to_string()))
-    /// # }
-    /// ```
+    /// Possible causes: the server runs a protocol version not supported by
+    /// this library, a network appliance intercepted the connection, or the
+    /// address is not a Minecraft server at all.
     #[error("Invalid server response: {0}")]
     InvalidResponse(String),
 
-    /// I/O error occurred.
-    ///
-    /// This is a wrapper around `std::io::Error` for operations like reading
-    /// from or writing to network streams.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # use std::io;
-    /// # fn example() -> Result<(), McError> {
-    /// let io_error = io::Error::new(io::ErrorKind::NotFound, "File not found");
-    /// Err(McError::IoError(io_error))
-    /// # }
-    /// ```
-    #[error("I/O error: {0}")]
-    IoError(#[from] std::io::Error),
-
-    /// JSON parsing error.
-    ///
-    /// This error occurs when the server response contains invalid JSON.
-    /// It's a wrapper around `serde_json::Error`.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # fn example() -> Result<(), McError> {
-    /// // Usually occurs when parsing Java server status JSON
-    /// # Ok(())
-    /// # }
-    /// ```
+    /// The JSON payload in the Java status response could not be deserialised.
     #[error("JSON parsing error: {0}")]
-    JsonError(#[from] serde_json::Error),
+    Json(#[from] serde_json::Error),
 
-    /// UTF-8 conversion error.
-    ///
-    /// This error occurs when the server response contains invalid UTF-8 sequences.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # fn example() -> Result<(), McError> {
-    /// // Usually occurs when reading server response
-    /// # Ok(())
-    /// # }
-    /// ```
+    /// The server's response contained invalid UTF-8 bytes.
     #[error("UTF-8 conversion error: {0}")]
-    Utf8Error(#[from] std::string::FromUtf8Error),
+    Utf8(#[from] std::string::FromUtf8Error),
 
-    /// Base64 decoding error.
-    ///
-    /// This error occurs when decoding base64-encoded data (e.g., server favicon)
-    /// fails.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::{McClient, ServerEdition};
-    /// # #[tokio::main]
-    /// # async fn main() {
-    /// # let client = McClient::new();
-    /// # if let Ok(status) = client.ping("server.com", ServerEdition::Java).await {
-    /// # if let rust_mc_status::ServerData::Java(java) = status.data {
-    /// // Can occur when saving favicon
-    /// java.save_favicon("icon.png").unwrap();
-    /// # }
-    /// # }
-    /// # }
-    /// ```
+    /// Base64 decoding failed, typically when decoding a server favicon.
     #[error("Base64 decoding error: {0}")]
-    Base64Error(#[from] base64::DecodeError),
+    Base64(#[from] base64::DecodeError),
+}
 
-    /// Invalid server edition specified.
+// ─── ConfigError ─────────────────────────────────────────────────────────────
+
+/// Errors caused by invalid caller-provided configuration.
+///
+/// These errors always indicate a bug or user input error — the library cannot
+/// resolve them on its own.
+#[derive(Error, Debug)]
+pub enum ConfigError {
+    /// An unrecognised server edition string was provided.
     ///
-    /// This error occurs when an invalid server edition is provided.
-    /// Valid editions are `Java` and `Bedrock`.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # use std::str::FromStr;
-    /// # use rust_mc_status::ServerEdition;
-    /// # fn example() -> Result<(), McError> {
-    /// ServerEdition::from_str("invalid")?;
-    /// # Ok(())
-    /// # }
-    /// ```
+    /// Valid values for [`ServerEdition::from_str`](crate::ServerEdition):
+    /// `"java"` and `"bedrock"` (case-insensitive).
     #[error("Invalid edition: {0}")]
     InvalidEdition(String),
 
-    /// Invalid port number in address.
+    /// The port component of an address string could not be parsed as `u16`.
     ///
-    /// This error occurs when the port in the address string cannot be parsed
-    /// as a valid `u16` value.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McClient;
-    /// # use rust_mc_status::ServerEdition;
-    /// # #[tokio::main]
-    /// # async fn main() {
-    /// let client = McClient::new();
-    /// // This will return InvalidPort error
-    /// let _ = client.ping("server.com:99999", ServerEdition::Java).await;
-    /// # }
-    /// ```
+    /// Valid port range: `0`–`65535`.
     #[error("Invalid port: {0}")]
     InvalidPort(String),
 
-    /// Invalid address format.
+    /// The address string has an unrecognised or malformed format.
     ///
-    /// This error occurs when the server address has an invalid format.
-    ///
-    /// # Example
-    ///
-    /// ```no_run
-    /// # use rust_mc_status::McError;
-    /// # fn example() -> Result<(), McError> {
-    /// Err(McError::InvalidAddress("Invalid format".to_string()))
-    /// # }
-    /// ```
+    /// Valid formats: `"host"`, `"host:port"`, `"[::1]"`, `"[::1]:port"`.
     #[error("Invalid address format: {0}")]
     InvalidAddress(String),
+}
+
+// ─── ProxyError ───────────────────────────────────────────────────────────────
+
+/// Errors related to proxy usage.
+///
+/// Only available when the `proxy` feature is enabled.
+#[cfg(feature = "proxy")]
+#[derive(Error, Debug)]
+pub enum ProxyError {
+    /// The SOCKS5 or HTTP CONNECT proxy rejected or dropped the connection.
+    ///
+    /// Possible causes: wrong credentials, proxy server unreachable, target
+    /// host blocked by the proxy's ACL, or an HTTP 4xx/5xx response.
+    #[error("Proxy error: {0}")]
+    Connection(String),
+
+    /// The configured proxy does not support UDP ASSOCIATE, which is required
+    /// for Bedrock Edition pings (UDP-based RakNet protocol).
+    ///
+    /// Solutions:
+    /// - Use [`ProxyConfig::socks5_with_udp`](crate::proxy::ProxyConfig::socks5_with_udp)
+    ///   if your proxy genuinely supports UDP ASSOCIATE.
+    /// - Omit the proxy for Bedrock pings and connect directly.
+    /// - Route UDP at the OS level (e.g. `tun2socks`) instead.
+    #[error("Proxy '{0}' does not support UDP — Bedrock pings require UDP ASSOCIATE")]
+    UdpUnsupported(String),
+}
+
+// ─── Internal convenience constructors ───────────────────────────────────────
+//
+// These are used throughout the library to avoid repeating `.into()` chains.
+// They are `pub(crate)` — callers should match on the public enum variants.
+
+impl McError {
+    /// Construct `McError::Network(NetworkError::Dns(msg))`.
+    #[doc(hidden)]
+    pub fn dns(msg: impl Into<String>) -> Self {
+        NetworkError::Dns(msg.into()).into()
+    }
+    /// Construct `McError::Network(NetworkError::Connection(msg))`.
+    #[doc(hidden)]
+    pub fn connection(msg: impl Into<String>) -> Self {
+        NetworkError::Connection(msg.into()).into()
+    }
+    /// Construct `McError::Network(NetworkError::Timeout)`.
+    #[doc(hidden)]
+    pub fn timeout() -> Self {
+        NetworkError::Timeout.into()
+    }
+    /// Construct `McError::Protocol(ProtocolError::InvalidResponse(msg))`.
+    #[doc(hidden)]
+    pub fn invalid_response(msg: impl Into<String>) -> Self {
+        ProtocolError::InvalidResponse(msg.into()).into()
+    }
+    /// Construct `McError::Config(ConfigError::InvalidPort(msg))`.
+    #[doc(hidden)]
+    pub fn invalid_port(msg: impl Into<String>) -> Self {
+        ConfigError::InvalidPort(msg.into()).into()
+    }
+    /// Construct `McError::Config(ConfigError::InvalidAddress(msg))`.
+    #[doc(hidden)]
+    pub fn invalid_address(msg: impl Into<String>) -> Self {
+        ConfigError::InvalidAddress(msg.into()).into()
+    }
+    /// Construct `McError::Config(ConfigError::InvalidEdition(msg))`.
+    #[doc(hidden)]
+    pub fn invalid_edition(msg: impl Into<String>) -> Self {
+        ConfigError::InvalidEdition(msg.into()).into()
+    }
+    /// Construct `McError::Proxy(ProxyError::Connection(msg))`.
+    #[cfg(feature = "proxy")]
+    #[doc(hidden)]
+    pub fn proxy_error(msg: impl Into<String>) -> Self {
+        ProxyError::Connection(msg.into()).into()
+    }
+    /// Construct `McError::Proxy(ProxyError::UdpUnsupported(addr))`.
+    #[cfg(feature = "proxy")]
+    #[doc(hidden)]
+    pub fn proxy_udp_unsupported(addr: impl Into<String>) -> Self {
+        ProxyError::UdpUnsupported(addr.into()).into()
+    }
 }

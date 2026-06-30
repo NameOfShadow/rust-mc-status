@@ -1,112 +1,184 @@
 //! Cache management example for the rust-mc-status library.
 //!
-//! This example demonstrates how to work with DNS and SRV caches:
+//! Demonstrates DNS/SRV and response cache behaviour:
 //! - Viewing cache statistics
-//! - Clearing specific caches
-//! - Understanding cache behavior
+//! - Cache warm-up and hit behaviour
+//! - Clearing caches
 //! - Performance impact of caching
+//!
+//! Run with:
+//!   cargo run --example cache_management
 
-use rust_mc_status::{McClient, ServerEdition};
-use std::time::Duration;
+use rust_mc_status::{McClient, StatusExt};
+use std::time::{Duration, Instant};
+
+fn sep() {
+    println!("\n{}\n", "─".repeat(50));
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("=== Cache Management Example ===\n");
+    println!("=== Cache Management ===\n");
 
-    let client = McClient::new()
-        .with_timeout(Duration::from_secs(5))
-        .with_max_parallel(10);
+    // ═══════════════════════════════════════════════════════════
+    //  ЧАСТЬ 1 — DNS / SRV кэш
+    // ═══════════════════════════════════════════════════════════
 
-    // Initial cache state
-    println!("1. Initial Cache State:");
-    let stats = client.cache_stats();
-    println!("   DNS cache entries: {}", stats.dns_entries);
-    println!("   SRV cache entries: {}", stats.srv_entries);
-    println!();
+    println!("── DNS / SRV cache ──────────────────────────────\n");
 
-    // Ping some servers to populate cache
-    println!("2. Pinging servers to populate cache...");
-    let _ = client.ping("mc.hypixel.net", ServerEdition::Java).await;
-    let _ = client.ping("geo.hivebedrock.network:19132", ServerEdition::Bedrock).await;
-    
-    let stats = client.cache_stats();
-    println!("   After pinging 2 servers:");
-    println!("   DNS cache entries: {}", stats.dns_entries);
-    println!("   SRV cache entries: {}", stats.srv_entries);
-    println!();
+    let client = McClient::builder()
+        .timeout(Duration::from_secs(15))
+        .dns_cache_size(512) // default: 1024
+        .build();
 
-    // Ping same servers again (should use cache)
-    println!("3. Pinging same servers again (cache should be used):");
-    let start = std::time::Instant::now();
-    let _ = client.ping("mc.hypixel.net", ServerEdition::Java).await;
-    let cached_time = start.elapsed();
-    println!("   Time with cache: {:.2} ms", cached_time.as_secs_f64() * 1000.0);
-    println!();
+    // ─── 1. Initial state ─────────────────────────────────────
 
-    // Clear DNS cache and ping again
-    println!("4. Clearing DNS cache and pinging again:");
-    client.clear_dns_cache();
-    let stats = client.cache_stats();
-    println!("   DNS cache entries: {}", stats.dns_entries);
-    println!("   SRV cache entries: {} (still cached)", stats.srv_entries);
-    
-    let start = std::time::Instant::now();
-    let _ = client.ping("mc.hypixel.net", ServerEdition::Java).await;
-    let after_clear_time = start.elapsed();
-    println!("   Time after clearing DNS cache: {:.2} ms", after_clear_time.as_secs_f64() * 1000.0);
-    println!();
+    println!("1. Initial cache state (empty)");
+    let stats = client.cache_stats().await;
+    println!("   DNS entries      : {}", stats.dns_entries);
+    println!("   SRV entries      : {}", stats.srv_entries);
+    println!("   Response entries : {}", stats.response_entries);
 
-    // Clear all caches
-    println!("5. Clearing all caches:");
-    client.clear_all_caches();
-    let stats = client.cache_stats();
-    println!("   DNS cache entries: {}", stats.dns_entries);
-    println!("   SRV cache entries: {}", stats.srv_entries);
-    println!();
+    // ─── 2. Populate DNS cache ────────────────────────────────
 
-    // Demonstrate cache effectiveness - measure DNS resolution time separately
-    println!("6. Cache Effectiveness Demonstration (DNS Resolution):");
-    println!("   Measuring DNS resolution time (not full ping)...");
-    
-    // Clear cache first to ensure cold start
-    client.clear_all_caches();
-    
-    // First resolution (cold cache - actual DNS lookup)
-    let (addr1, time1) = client.resolve_dns_timed("mc.hypixel.net", 25565).await
-        .map_err(|e| format!("DNS resolution failed: {}", e))?;
-    println!("   First DNS resolution (cold cache): {:.2} ms", time1);
-    println!("   Resolved to: {}", addr1);
-    
-    // Second resolution (warm cache - from cache)
-    let (addr2, time2) = client.resolve_dns_timed("mc.hypixel.net", 25565).await
-        .map_err(|e| format!("DNS resolution failed: {}", e))?;
-    println!("   Second DNS resolution (warm cache): {:.2} ms", time2);
-    println!("   Resolved to: {}", addr2);
-    
-    if time1 > 0.0 && time2 > 0.0 {
-        let speedup = time1 / time2;
-        let improvement = ((time1 - time2) / time1 * 100.0).max(0.0);
-        println!();
-        println!("   Cache speedup: {:.1}x faster", speedup);
-        println!("   Cache improvement: {:.1}% faster", improvement);
-        println!("   Time saved: {:.2} ms per resolution", time1 - time2);
+    println!("\n2. Pinging servers to populate DNS cache…");
+    let t0 = Instant::now();
+    let _  = client.java("mc.hypixel.net").await;
+    let first_ping = t0.elapsed();
+
+    let _ = client.bedrock("geo.hivebedrock.network:19132").await;
+
+    let stats = client.cache_stats().await;
+    println!("   After 2 pings:");
+    println!("   DNS entries : {}", stats.dns_entries);
+    println!("   SRV entries : {}", stats.srv_entries);
+    println!("   First ping  : {:.0} ms (includes DNS + network)", first_ping.as_millis());
+
+    // ─── 3. DNS cache hit ─────────────────────────────────────
+    //
+    // DNS resolved from cache — saves ~10–50 ms per request.
+    // Network latency still applies.
+
+    println!("\n3. Repeat ping (DNS from cache, network still happens)");
+    let t1 = Instant::now();
+    let _  = client.java("mc.hypixel.net").await;
+    let cached_ping = t1.elapsed();
+    let saved = first_ping.saturating_sub(cached_ping);
+    println!("   Cached ping : {:.0} ms", cached_ping.as_millis());
+    println!("   Saved       : ~{:.0} ms (DNS lookup avoided)", saved.as_millis());
+
+    // ─── 4. Clear DNS cache ───────────────────────────────────
+
+    println!("\n4. Clearing DNS/SRV caches");
+    client.clear_caches().await;
+    let stats = client.cache_stats().await;
+    println!("   DNS entries : {} (cleared)", stats.dns_entries);
+    println!("   SRV entries : {} (cleared)", stats.srv_entries);
+
+    sep();
+
+    // ═══════════════════════════════════════════════════════════
+    //  ЧАСТЬ 2 — Response кэш
+    // ═══════════════════════════════════════════════════════════
+
+    println!("── Response cache ───────────────────────────────\n");
+
+    // Response кэш возвращает полный ServerStatus мгновенно —
+    // никакого сетевого запроса, 0 ms.
+    // TTL задаёт как долго результат считается свежим.
+
+    let client = McClient::builder()
+        .timeout(Duration::from_secs(15))
+        .response_cache(Duration::from_secs(60), 100)
+        // ↑ TTL = 60 s, LRU capacity = 100 servers
+        .build();
+
+    // ─── 5. Первый пинг — живой запрос ───────────────────────
+
+    println!("5. First ping — live request (cache miss)");
+    let t2 = Instant::now();
+    match client.java("mc.hypixel.net").await {
+        Ok(s) => {
+            let elapsed = t2.elapsed();
+            println!("   ✅ {} ms — {} — cached: {}", elapsed.as_millis(), s.display_players(), s.is_cached());
+        }
+        Err(e) => println!("   ❌ {e}"),
     }
-    
-    println!();
-    println!("   Note: Full ping time includes network latency (200-500ms),");
-    println!("   so DNS cache (10-50ms) has less visible impact on total time.");
-    println!("   However, DNS cache is very effective for repeated queries!");
 
+    let stats = client.cache_stats().await;
+    println!("   Response entries : {} (populated)", stats.response_entries);
+
+    // ─── 6. Второй пинг — из response кэша ───────────────────
+
+    println!("\n6. Second ping — instant response (cache hit)");
+    let t3 = Instant::now();
+    match client.java("mc.hypixel.net").await {
+        Ok(s) => {
+            let elapsed = t3.elapsed();
+            println!("   ✅ {} ms — {} — cached: {}", elapsed.as_millis(), s.display_players(), s.is_cached());
+            if s.is_cached() {
+                println!("   ⚡ Returned from cache instantly — no network request");
+            }
+        }
+        Err(e) => println!("   ❌ {e}"),
+    }
+
+    // ─── 7. Несколько серверов ────────────────────────────────
+
+    println!("\n7. Caching multiple servers");
+    let servers = ["mc.hypixel.net", "mc.mineplex.com"];
+
+    for server in &servers {
+        let _ = client.java(*server).await;
+    }
+
+    let stats = client.cache_stats().await;
+    println!("   Response entries : {}", stats.response_entries);
+
+    // Все повторные пинги — мгновенные
+    for server in &servers {
+        let t = Instant::now();
+        match client.java(*server).await {
+            Ok(s)  => println!("   {} → {} ms (cached: {})", server, t.elapsed().as_millis(), s.is_cached()),
+            Err(e) => println!("   {} → ❌ {e}", server),
+        }
+    }
+
+    // ─── 8. Сброс только response кэша ───────────────────────
+
+    println!("\n8. Clear response cache only");
+    client.clear_response_cache().await;
+    let stats = client.cache_stats().await;
+    println!("   Response entries : {} (cleared)", stats.response_entries);
+    println!("   DNS entries      : {} (untouched)", stats.dns_entries);
+
+    // После сброса — снова живой запрос, но DNS всё ещё в кэше
+    println!("\n9. Ping after response cache clear (live again, DNS still cached)");
+    let t4 = Instant::now();
+    match client.java("mc.hypixel.net").await {
+        Ok(s) => {
+            println!("   ✅ {} ms — cached: {} (DNS was still cached → faster than first ping)",
+                t4.elapsed().as_millis(), s.is_cached());
+        }
+        Err(e) => println!("   ❌ {e}"),
+    }
+
+    // ─── Summary ──────────────────────────────────────────────
+
+    sep();
+    println!("Summary:\n");
+    println!("  ┌─────────────────┬──────────────────────────────────────────┐");
+    println!("  │ Кэш             │ Что ускоряет                             │");
+    println!("  ├─────────────────┼──────────────────────────────────────────┤");
+    println!("  │ DNS/SRV         │ Резолвинг хоста (~10–50 ms)              │");
+    println!("  │ Response        │ Весь пинг (~0 ms, возвращает старый TTL) │");
+    println!("  └─────────────────┴──────────────────────────────────────────┘");
     println!();
-    println!("{}", "=".repeat(60));
-    println!();
-    println!("Cache Management Tips:");
-    println!("  - DNS and SRV caches have TTL of 5 minutes");
-    println!("  - Cache improves performance for repeated queries");
-    println!("  - Use clear_all_caches() to free memory");
-    println!("  - Use clear_dns_cache() or clear_srv_cache() for selective clearing");
-    println!("  - Use cache_stats() to monitor cache usage");
+    println!("  DNS TTL          : 5 минут (автоматическое истечение)");
+    println!("  Response TTL     : задаётся через with_response_cache_ttl()");
+    println!("  clear_caches()          → сбрасывает DNS + SRV");
+    println!("  clear_response_cache()  → сбрасывает только response");
+    println!("  Клонированные клиенты   → разделяют один Arc<> кэш");
 
     Ok(())
 }
-
