@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="rust-mc-status">
+  <title>rust-mc-status</title>
+
+  <!-- isometric block: top face (rust orange) -->
+  <polygon points="128,40 220,88 128,136 36,88" fill="#CE422B"/>
+  <!-- left face (lighter dirt) -->
+  <polygon points="36,88 128,136 128,224 36,176" fill="#7A4A2B"/>
+  <!-- right face (darker dirt) -->
+  <polygon points="220,88 128,136 128,224 220,176" fill="#5A3520"/>
+
+  <!-- subtle pixel facets on the top face -->
+  <g opacity="0.18" fill="#000">
+    <polygon points="82,64 128,88 128,40"/>
+    <polygon points="36,88 82,64 82,112"/>
+    <polygon points="174,112 128,136 174,64"/>
+  </g>
+
+  <!-- block edge highlights -->
+  <g fill="none" stroke="#1f1208" stroke-width="2" stroke-linejoin="round">
+    <polygon points="128,40 220,88 128,136 36,88"/>
+    <polygon points="36,88 128,136 128,224 36,176"/>
+    <polygon points="220,88 128,136 128,224 220,176"/>
+  </g>
+
+  <!-- status signal: standard wifi-style fan painted on the top face -->
+  <g fill="none" stroke="#22C55E" stroke-linecap="round" stroke-width="5">
+    <!-- outer arc -->
+    <path d="M 93,90 A 35 28 0 0 1 163,90" opacity="0.55"/>
+    <!-- inner arc -->
+    <path d="M 108,100 A 20 16 0 0 1 148,100"/>
+    <!-- source dot -->
+    <circle cx="128" cy="114" r="5" fill="#22C55E" stroke="#0f3a1a" stroke-width="1.5"/>
+  </g>
+</svg>

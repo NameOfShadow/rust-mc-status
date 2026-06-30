@@ -81,11 +81,17 @@ impl BedrockStatus {
     /// Requires at least 6 fields (edition through max_players).
     /// Extra trailing fields are silently ignored.
     ///
+    /// The literal string `"unlimited"` in the `max_players` field — sent by
+    /// some large servers (e.g. The Hive) — is mapped to [`u32::MAX`]. Code
+    /// that computes ratios like `online / max` should special-case
+    /// `max == u32::MAX` to avoid surprising results.
+    ///
     /// # Errors
     ///
     /// Returns [`McError::Protocol`] when:
     /// - Fewer than 6 semicolon-separated fields are present.
-    /// - `online_players` or `max_players` cannot be parsed as `u32`.
+    /// - `online_players` cannot be parsed as `u32`.
+    /// - `max_players` is neither `"unlimited"` nor a valid `u32`.
     pub(crate) fn parse(data: &str) -> Result<Self, McError> {
         let parts: Vec<&str> = data.split(';').collect();
         if parts.len() < 6 {

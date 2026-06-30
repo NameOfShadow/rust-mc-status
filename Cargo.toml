@@ -32,7 +32,7 @@ smallvec         = { version = "1", features = ["serde"] }
 
 # Optional — only pulled in with `features = ["tower"]`
 tower            = { version = "0.5", features = ["full"], optional = true }
-tower-http       = { version = "0.6", features = ["full"], optional = true }
+tower-http       = { version = "0.7", features = ["full"], optional = true }
 pin-project-lite = { version = "0.2", optional = true }
 
 # Optional — only pulled in with `features = ["proxy"]`

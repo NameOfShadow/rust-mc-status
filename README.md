@@ -1,11 +1,25 @@
-# Rust Minecraft Server Status Library
+<div align="center">
+  <img src="assets/logo.svg" alt="rust-mc-status logo" width="160" height="160">
+  <h1>rust-mc-status</h1>
+  <p>
+    <strong>High-performance, async Minecraft server status client for Rust — Java &amp; Bedrock Edition.</strong>
+  </p>
+  <p>
 
-[![Crates.io](https://img.shields.io/crates/v/rust-mc-status)](https://crates.io/crates/rust-mc-status)
-[![Documentation](https://docs.rs/rust-mc-status/badge.svg)](https://docs.rs/rust-mc-status)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/NameOfShadow/rust-mc-status/blob/main/LICENSE)
-[![Version](https://img.shields.io/badge/version-3.0.0-brightgreen.svg)](CHANGELOG.md)
+<!-- prettier-ignore-start -->
 
-A high-performance, asynchronous Rust library for querying the status of Minecraft Java Edition and Bedrock Edition servers.
+[![crates.io](https://img.shields.io/crates/v/rust-mc-status?label=latest)](https://crates.io/crates/rust-mc-status)
+[![Documentation](https://docs.rs/rust-mc-status/badge.svg?version=3.0.0)](https://docs.rs/rust-mc-status/3.0.0)
+![MSRV](https://img.shields.io/badge/rustc-1.85+-ab6000.svg)
+![MIT licensed](https://img.shields.io/crates/l/rust-mc-status.svg)
+[![Dependency Status](https://deps.rs/crate/rust-mc-status/3.0.0/status.svg)](https://deps.rs/crate/rust-mc-status/3.0.0)
+<br />
+![downloads](https://img.shields.io/crates/d/rust-mc-status.svg)
+
+<!-- prettier-ignore-end -->
+
+  </p>
+</div>
 
 ---
 

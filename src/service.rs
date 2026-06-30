@@ -4,24 +4,23 @@
 //!
 //! # Quick start
 //!
-//! ```rust,ignore
-//! use tower::ServiceBuilder;
+//! ```rust,no_run
 //! use std::time::Duration;
-//! use rust_mc_status::{McClient, McRetryPolicy, PingRequestTower, StatusExt};
+//! use tower::{Service, ServiceBuilder, ServiceExt};
+//! use rust_mc_status::{McClient, McRetryPolicy, PingRequestTower};
 //!
-//! # #[tokio::main] async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let svc = ServiceBuilder::new()
-//!     .buffer(64)
+//! # #[tokio::main] async fn main() -> Result<(), rust_mc_status::McError> {
+//! // Compose middleware around the McService. Layers apply bottom-up:
+//! // the rate limiter sees every request, the retry policy reissues on
+//! // retryable errors, and the inner service does the actual ping.
+//! let mut svc = ServiceBuilder::new()
 //!     .rate_limit(100, Duration::from_secs(1))
 //!     .retry(McRetryPolicy::new(3))
-//!     .timeout(Duration::from_secs(10))
 //!     .service(McClient::builder().timeout(Duration::from_secs(10)).build().into_service());
 //!
-//! // svc is Clone because of buffer — safe to share across tasks
-//! let mut svc = svc;
-//! tower::ServiceExt::ready(&mut svc).await?;
+//! svc.ready().await?;
 //! let resp = svc.call(PingRequestTower::java("mc.hypixel.net")).await?;
-//! println!("{}", resp.status.latency);
+//! println!("latency: {:.0} ms", resp.status.latency);
 //! # Ok(()) }
 //! ```
 
@@ -81,19 +80,18 @@ pub struct PingResponseTower {
 ///
 /// # Example
 ///
-/// ```rust,ignore
-/// use tower::ServiceBuilder;
+/// ```rust,no_run
 /// use std::time::Duration;
+/// use tower::{Service, ServiceBuilder, ServiceExt};
 /// use rust_mc_status::{McClient, McRetryPolicy, PingRequestTower};
 ///
-/// # #[tokio::main] async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # #[tokio::main] async fn main() -> Result<(), rust_mc_status::McError> {
 /// let mut svc = ServiceBuilder::new()
-///     .buffer(64)
 ///     .rate_limit(50, Duration::from_secs(1))
 ///     .retry(McRetryPolicy::new(2))
 ///     .service(McClient::builder().build().into_service());
 ///
-/// tower::ServiceExt::ready(&mut svc).await?;
+/// svc.ready().await?;
 /// let resp = svc.call(PingRequestTower::java("mc.hypixel.net")).await?;
 /// println!("latency: {:.0} ms", resp.status.latency);
 /// # Ok(()) }

@@ -248,18 +248,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Tests
 
-- **8 integration test files** in `tests/`:
+- **8 integration test files** in `tests/` — 149 tests total:
 
   | File | Tests | Coverage |
   |------|-------|----------|
-  | `address_parse.rs` | 16 | IPv4, IPv6, hostname, error cases |
+  | `address_parse.rs` | 15 | IPv4, IPv6, hostname, error cases |
   | `strip_formatting.rs` | 24 | §-codes, Unicode, whitespace |
-  | `bedrock_parse.rs` | 12 | Real pong strings, error cases |
+  | `bedrock_parse.rs` | 12 | Real pong strings, error cases, `"unlimited"` handling |
   | `java_from_json.rs` | 15 | description variants, optional fields |
-  | `error_hierarchy.rs` | 18 | From conversions, constructors, Display |
+  | `error_hierarchy.rs` | 21 | From conversions, constructors, Display |
   | `http_proxy.rs` | 11 | HTTP CONNECT response validation |
   | `response_cache.rs` | 20 | TTL, LRU, clone sharing, in-flight |
-  | `proxy_config.rs` | 21 | ProxyAddr, socks5/http, auth, UDP guard |
+  | `proxy_config.rs` | 31 | ProxyAddr, socks5/http, auth, UDP guard |
 
 ---
 
@@ -368,7 +368,7 @@ tokio-socks = { version = "0.5.2", optional = true }
 
 # Optional — feature = "tower"
 tower            = { version = "0.5", features = ["full"], optional = true }
-tower-http       = { version = "0.6", features = ["full"], optional = true }
+tower-http       = { version = "0.7", features = ["full"], optional = true }
 pin-project-lite = { version = "0.2", optional = true }
 ```
 
