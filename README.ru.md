@@ -23,6 +23,12 @@
 
 ---
 
+**Документация**: [https://docs.rs/rust-mc-status](https://docs.rs/rust-mc-status/3.0.0)
+
+**Исходный код**: [https://github.com/NameOfShadow/rust-mc-status](https://github.com/NameOfShadow/rust-mc-status)
+
+---
+
 ## 🎉 v3.0.0 — выпуск 2026-07-01
 
 Крупный рефакторинг с акцентом на эргономику, производительность и расширяемость. **Ломающие изменения** относительно 2.x — см. [руководство по миграции](CHANGELOG.md#migration-guide-2x--300).
@@ -379,9 +385,9 @@ match client.java("server.com").await {
 
 MIT — см. [LICENSE](LICENSE).
 
-## Вклад в проект
+## Список изменений
 
-Pull request'ы приветствуются.
+См. [CHANGELOG.md](CHANGELOG.md).
 
 ## Версия
 

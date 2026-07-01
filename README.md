@@ -23,6 +23,12 @@
 
 ---
 
+**Documentation**: [https://docs.rs/rust-mc-status](https://docs.rs/rust-mc-status/3.0.0)
+
+**Source Code**: [https://github.com/NameOfShadow/rust-mc-status](https://github.com/NameOfShadow/rust-mc-status)
+
+---
+
 ## 🎉 v3.0.0 — Released 2026-07-01
 
 A major rewrite focused on ergonomics, performance, and extensibility. **Breaking changes** from 2.x — see the [Migration Guide](CHANGELOG.md#migration-guide-2x--300).
@@ -189,6 +195,7 @@ Enable with `features = ["tower"]`. Converts `McClient` into a standard `tower::
 ```rust
 use tower::{ServiceBuilder, ServiceExt};
 use rust_mc_status::{McClient, McRetryPolicy, PingRequestTower};
+use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -378,9 +385,9 @@ match client.java("server.com").await {
 
 MIT — see [LICENSE](LICENSE).
 
-## Contributing
+## Changelog
 
-Pull requests are welcome.
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Version
 
