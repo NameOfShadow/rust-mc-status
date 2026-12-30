@@ -35,7 +35,14 @@ const DEFAULT_CACHE_SIZE: usize = 1024;
 /// Process-global `hickory` resolver.  Initialised once on first use.
 static RESOLVER: OnceCell<Arc<Resolver<TokioRuntimeProvider>>> = OnceCell::const_new();
 
+#[cfg(test)]
+mod tests;
+
 async fn global_resolver() -> Arc<Resolver<TokioRuntimeProvider>> {
+    #[cfg(test)]
+    if let Ok(resolver) = tests::TEST_RESOLVER.try_with(Arc::clone) {
+        return resolver;
+    }
     RESOLVER
         .get_or_init(|| async {
             let mut opts = ResolverOpts::default();
