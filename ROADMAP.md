@@ -7,7 +7,7 @@
 | Release | Status | Focus |
 | --- | --- | --- |
 | 3.0.0 | Released | Typed async client, builder, Java/Bedrock, cache, proxy and Tower |
-| 3.0.1 | In progress, unreleased | Reliability, real user reports and fail-closed proxy behavior |
+| 3.0.1 | Released | Reliability, real user reports and fail-closed proxy behavior |
 | 3.0.2 | Planned | DNS/SRV, IPv6, protocol correctness and documentation |
 | 3.1.0 | Planned, priority | Modern Bedrock NetherNet + existing RakNet; additive API ergonomics |
 | 3.2.0 | Candidate | Monitoring observations and optional Java legacy/Query, only after validation |

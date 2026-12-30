@@ -4,7 +4,7 @@
   <p><strong>Asynchronous Rust library for querying Minecraft Java and Bedrock server status.</strong></p>
   <p>
     <a href="https://crates.io/crates/rust-mc-status"><img alt="crates.io" src="https://img.shields.io/crates/v/rust-mc-status"></a>
-    <a href="https://docs.rs/rust-mc-status/3.0.0/rust_mc_status/"><img alt="docs.rs 3.0.0" src="https://docs.rs/rust-mc-status/badge.svg?version=3.0.0"></a>
+    <a href="https://docs.rs/rust-mc-status/"><img alt="docs.rs" src="https://docs.rs/rust-mc-status/badge.svg"></a>
     <a href="https://github.com/NameOfShadow/rust-mc-status/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/NameOfShadow/rust-mc-status/actions/workflows/ci.yml/badge.svg"></a>
     <a href="Cargo.toml"><img alt="Rust 1.88+" src="https://img.shields.io/badge/rustc-1.88+-ab6000.svg"></a>
     <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
