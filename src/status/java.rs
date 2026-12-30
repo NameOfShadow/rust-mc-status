@@ -21,7 +21,7 @@ use crate::models::{ServerData, ServerStatus};
 /// # Accessing raw fields
 ///
 /// Use `.raw()` to get the underlying [`ServerStatus`] directly, or match on
-/// [`ServerData::Java`](crate::ServerData::Java) for the raw [`JavaStatus`](crate::JavaStatus).
+/// [`ServerData::Java`] for the raw [`JavaStatus`](crate::JavaStatus).
 ///
 /// # Example
 ///
@@ -59,7 +59,7 @@ impl JavaServerStatus {
     /// Primary MOTD with all Minecraft `§`-formatting codes removed and
     /// whitespace normalised.
     ///
-    /// Equivalent to [`strip_formatting`](crate::strip_formatting) applied to
+    /// Equivalent to [`strip_formatting`] applied to
     /// [`motd`](Self::motd).
     pub fn motd_clean(&self) -> String {
         strip_formatting(self.motd())
@@ -106,9 +106,9 @@ impl JavaServerStatus {
     ///
     /// # Errors
     ///
-    /// - [`McError::Protocol`] — no favicon available.
-    /// - [`McError::Protocol`] — base64 decoding failed.
-    /// - [`McError::Io`] — file could not be created or written.
+    /// - [`crate::McError::Protocol`] — no favicon available.
+    /// - [`crate::McError::Protocol`] — base64 decoding failed.
+    /// - [`crate::McError::Io`] — file could not be created or written.
     pub fn save_favicon(&self, filename: &str) -> Result<(), crate::McError> {
         match &self.0.data {
             ServerData::Java(j) => j.save_favicon(filename),
@@ -130,7 +130,7 @@ impl JavaServerStatus {
     /// Access the underlying [`ServerStatus`] directly.
     ///
     /// Use this to access fields not surfaced by the typed accessors, such as
-    /// `dns`, `meta`, or to match on [`ServerData`](crate::ServerData) for
+    /// `dns`, `meta`, or to match on [`ServerData`] for
     /// the full [`JavaStatus`](crate::JavaStatus).
     pub fn raw(&self) -> &ServerStatus {
         &self.0

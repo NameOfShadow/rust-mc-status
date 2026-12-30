@@ -181,7 +181,7 @@ impl McClient {
     /// - [`McError::Config`] — if `address` is malformed.
     /// - [`McError::Network`] — DNS failure, UDP send/receive error, or timeout.
     /// - [`McError::Protocol`] — pong packet too short or malformed MOTD.
-    /// - [`McError::Proxy`] — proxy does not support UDP *(feature = "proxy")*.
+    /// - `McError::Proxy` — proxy does not support UDP *(feature = "proxy")*.
     ///
     /// # Example
     ///

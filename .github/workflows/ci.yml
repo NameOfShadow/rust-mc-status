@@ -1,0 +1,42 @@
+name: Rust
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        flags: ["", "--features proxy", "--features tower", "--all-features"]
+        include:
+          - os: windows-latest
+            flags: "--all-features"
+          - os: macos-latest
+            flags: "--all-features"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --locked --all-targets ${{ matrix.flags }} -- -D warnings
+      - run: cargo +stable test --locked --lib --tests ${{ matrix.flags }}
+      - run: cargo +stable check --locked --examples ${{ matrix.flags }}
+      - run: cargo +stable test --locked --doc ${{ matrix.flags }}
+      - run: cargo +stable doc --locked --no-deps ${{ matrix.flags }}
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - run: cargo +1.88.0 check --locked --lib --all-features

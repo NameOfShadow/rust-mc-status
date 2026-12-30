@@ -17,6 +17,7 @@
 //! use rust_mc_status::{McClient, ProxyConfig};
 //!
 //! # #[tokio::main] async fn main() -> Result<(), rust_mc_status::McError> {
+//! # #[cfg(feature = "proxy")] {
 //! // Anonymous SOCKS5
 //! let client = McClient::builder()
 //!     .proxy(ProxyConfig::socks5("127.0.0.1:1080"))
@@ -27,6 +28,7 @@
 //!     .proxy(ProxyConfig::http("squid.corp.example.com:3128")
 //!         .with_auth("alice", "s3cr3t"))
 //!     .build();
+//! # }
 //! # Ok(()) }
 //! ```
 //!

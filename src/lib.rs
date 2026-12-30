@@ -48,8 +48,7 @@
 //!
 //! ## Batch pings
 //!
-//! [`McClient::ping_many`] pings multiple servers concurrently using a
-//! semaphore — slow or timed-out servers never block the rest.
+//! [`McClient::ping_many`] pings multiple servers using up to `max_parallel` concurrent tasks.
 //!
 //! ```rust,no_run
 //! use rust_mc_status::{McClient, ServerEdition, ServerInfo};
@@ -97,7 +96,7 @@
 //! | Feature | What it adds |
 //! |---------|-------------|
 //! | `proxy` | SOCKS5 and HTTP CONNECT proxy support via [`ProxyConfig`] |
-//! | `tower` | [`McService`] — wrap `McClient` in Tower middleware (retries, rate-limiting, etc.) |
+//! | `tower` | `McService` — wrap `McClient` in Tower middleware (retries, rate-limiting, etc.) |
 //! | `full`  | Both `proxy` and `tower` |
 //!
 //! ```toml
@@ -114,7 +113,7 @@
 //! | [`models`] | [`ServerStatus`], [`ServerData`], [`JavaStatus`], [`BedrockStatus`], etc. |
 //! | [`status`] | [`JavaServerStatus`], [`BedrockServerStatus`], [`StatusExt`] trait |
 //! | [`proxy`] | [`ProxyConfig`] *(feature = "proxy")* |
-//! | [`service`] | [`McService`], [`McRetryPolicy`] *(feature = "tower")* |
+//! | `service` | `McService`, `McRetryPolicy` *(feature = "tower")* |
 //! | [`core`] | Internal DNS resolver, response cache, address parser *(not stable API)* |
 
 pub mod client;
@@ -146,3 +145,13 @@ pub use status::{
 #[cfg(feature = "tower")]
 #[cfg_attr(docsrs, doc(cfg(feature = "tower")))]
 pub use service::{McRetryPolicy, McService, PingRequestTower, PingResponseTower};
+
+// Compile both guides with optional dependencies available. All network
+// snippets are no_run so doctests never contact the example servers.
+#[cfg(all(doctest, feature = "full"))]
+#[doc = include_str!("../README.md")]
+mod readme {}
+
+#[cfg(all(doctest, feature = "full"))]
+#[doc = include_str!("../README.ru.md")]
+mod readme_ru {}

@@ -1,13 +1,13 @@
 //! Per-request ping builders.
 //!
-//! Each builder is returned by the corresponding [`McClient`](crate::McClient)
-//! method and implements [`IntoFuture`](std::future::IntoFuture) so it can be
+//! Each builder is returned by the corresponding [`McClient`]
+//! method and implements [`IntoFuture`] so it can be
 //! `.await`-ed directly.
 //!
 //! | Builder | Created by | Returns |
 //! |---------|-----------|---------|
-//! | [`JavaPingBuilder`] | [`McClient::java`](crate::McClient::java) | [`JavaServerStatus`](crate::JavaServerStatus) |
-//! | [`BedrockPingBuilder`] | [`McClient::bedrock`](crate::McClient::bedrock) | [`BedrockServerStatus`](crate::BedrockServerStatus) |
+//! | [`JavaPingBuilder`] | [`McClient::java`](crate::McClient::java) | [`JavaServerStatus`] |
+//! | [`BedrockPingBuilder`] | [`McClient::bedrock`](crate::McClient::bedrock) | [`BedrockServerStatus`] |
 //! | [`ServerPingBuilder`] | [`McClient::server`](crate::McClient::server) | [`ServerStatus`](crate::ServerStatus) |
 //!
 //! All builders support a per-request `.timeout()` override that applies only

@@ -10,7 +10,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/rust-mc-status?label=latest)](https://crates.io/crates/rust-mc-status)
 [![Documentation](https://docs.rs/rust-mc-status/badge.svg?version=3.0.0)](https://docs.rs/rust-mc-status/3.0.0)
-![MSRV](https://img.shields.io/badge/rustc-1.85+-ab6000.svg)
+![MSRV](https://img.shields.io/badge/rustc-1.88+-ab6000.svg)
 ![MIT licensed](https://img.shields.io/crates/l/rust-mc-status.svg)
 [![Dependency Status](https://deps.rs/crate/rust-mc-status/3.0.0/status.svg)](https://deps.rs/crate/rust-mc-status/3.0.0)
 <br />
@@ -36,14 +36,12 @@ A major rewrite focused on ergonomics, performance, and extensibility. **Breakin
 **Headline changes:**
 
 - **Builder API** — `McClient::builder().timeout(...).response_cache(...).build()` replaces ad-hoc `with_*` chaining.
-- **Per-request fluent pings** — `client.java("addr").timeout(3s).await?` with optional `.is_online()`.
+- **Per-request fluent pings** — `client.java("addr").timeout(Duration::from_secs(3)).await?`.
 - **Response cache with in-flight deduplication** — repeated pings to the same server collapse into one network request; cache hits return in ~0 ms.
 - **Two-level error hierarchy** — `McError::Network(NetworkError::Timeout)` etc. for fine-grained matching and retry policy.
-- **Proxy support** *(feature = "proxy")* — SOCKS5 (with optional UDP for Bedrock) and HTTP CONNECT, with auth.
+- **Proxy support** *(feature = "proxy")* — SOCKS5 (Java TCP) and HTTP CONNECT, with auth.
 - **Tower integration** *(feature = "tower")* — `McService` + `McRetryPolicy` plug into the Tower middleware ecosystem.
 - **Layer-based source tree** — `client/`, `core/`, `models/`, `protocol/`, `proxy/`, `status/` for cleaner navigation.
-- **Zero-cost defaults** — without optional features, no extra tower / pin-project / tokio-socks dependencies are pulled in.
-- **149 tests across 8 integration test files** — DNS parsing, Bedrock/Java decoders, error hierarchy, response cache, proxy config, MOTD formatting.
 
 Full release notes and the migration guide are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -52,46 +50,53 @@ Full release notes and the migration guide are in [CHANGELOG.md](CHANGELOG.md).
 ## Features
 
 - **Dual Protocol Support** — ping both Java Edition (port `25565`) and Bedrock Edition (port `19132`)
-- **Ergonomic Builder API** — `client.java("addr").timeout(3s).await?` with per-request timeout override
+- **Ergonomic Builder API** — `client.java("addr").timeout(Duration::from_secs(3)).await?` with per-request timeout override
 - **Typed Status Wrappers** — `JavaServerStatus` and `BedrockServerStatus` with edition-specific methods
 - **Facade Functions** — `ping_java("addr").await?` without creating a client
 - **Tower Middleware** *(optional feature)* — rate limiting, retries, buffering, tracing via the Tower ecosystem
 - **Async/Await** — built on Tokio for non-blocking, high-concurrency operation
 - **Batch Queries** — ping multiple servers in parallel with configurable concurrency
 - **LRU DNS Cache** — DNS and SRV lookups cached with automatic eviction (default 1024 entries)
-- **SRV Record Support** — automatic SRV lookup for Java servers, mimicking the official client
+- **SRV Record Support** — automatic SRV lookup for Java servers
 - **JSON Serialisation** — all status types implement `serde::Serialize`; favicon and raw data excluded automatically
 - **MOTD Formatting** — `motd_clean()` strips Minecraft `§`-color codes; `truncate_str()` safely slices Unicode
-- **Zero-Panic Design** — all server-supplied data validated before use; no silent index panics
 - **SmallVec Optimisation** — player sample, plugins, and mods use stack allocation for small lists
-- **Zero-cost without Tower** — the default build pulls in no tower, async-trait, or pin-project dependency
 
 ## Installation
 
+Requires Rust 1.88 or later (Rust 2024 and Hickory 0.26).
+
 ```toml
 [dependencies]
-rust-mc-status = "3.0.0"
-tokio = { version = "*", features = ["full"] }
+rust-mc-status = "3"
+tokio = { version = "1", features = ["full"] }
 ```
 
 To enable Tower middleware (rate limiting, retries, buffering, tracing):
 
 ```toml
-rust-mc-status = { version = "3.0.0", features = ["tower"] }
+rust-mc-status = { version = "3", features = ["tower"] }
+tower = { version = "0.5", features = ["full"] }
 ```
+
+The development branch adds `full` as shorthand for `proxy` and `tower`. With crates.io 3.0.0, list both features explicitly. Add `serde_json = "1"` for the JSON example.
+
+**Bedrock proxy warning.** Version 3.0.0 can send direct UDP traffic with `socks5_with_udp`. Avoid this configuration. On this branch, every configured proxy returns `ProxyError::UdpUnsupported` for Bedrock before DNS or UDP. Java supports SOCKS5 and HTTP CONNECT.
+
+Zero cache capacities and zero parallelism are treated as one. A zero TTL disables response caching. The request timeout includes waiting for a shared ping, DNS and network I/O.
 
 ## Quick Start
 
 ### One-liner (no client needed)
 
-```rust
-use rust_mc_status::{ping_java, ping_bedrock, StatusExt};
+```rust,no_run
+use rust_mc_status::{ping_java, StatusExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let status = ping_java("mc.hypixel.net").await?;
-    println!("{}", status);                    // "mc.hypixel.net [42 ms] 32000/200000 — Hypixel Network"
-    println!("{}", status.display_players());  // "32000/200000"
+    let status = ping_java("127.0.0.1:25565").await?;
+    println!("{}", status);
+    println!("{}", status.display_players());
     println!("{}", status.motd_clean());       // MOTD without §-codes
     Ok(())
 }
@@ -99,32 +104,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Client with custom settings
 
-```rust
+```rust,no_run
 use rust_mc_status::{McClient, StatusExt};
 use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = McClient::new()
-        .with_timeout(Duration::from_secs(10))
-        .with_max_parallel(20)
-        .with_cache_size(2048);
+    let client = McClient::builder()
+        .timeout(Duration::from_secs(10))
+        .max_parallel(20)
+        .dns_cache_size(2048)
+        .build();
 
     // Typed Java status
-    let java = client.java("mc.hypixel.net").await?;
+    let java = client.java("127.0.0.1:25565").await?;
     println!("Version : {}", java.version());
     println!("Players : {}", java.display_players());
     println!("Latency : {:.0} ms", java.latency_ms());
     println!("MOTD    : {}", java.motd_clean());
 
     // Per-request timeout override — client config unchanged
-    let fast = client.java("mc.hypixel.net")
+    let fast = client.java("127.0.0.1:25565")
         .timeout(Duration::from_secs(3))
         .await?;
     println!("Fast check: {} ms", fast.latency_ms() as u32);
 
     // Typed Bedrock status
-    let bedrock = client.bedrock("geo.hivebedrock.network:19132").await?;
+    let bedrock = client.bedrock("127.0.0.1:19132").await?;
     println!("Edition : {}", bedrock.edition());
     println!("Players : {}", bedrock.display_players());
 
@@ -134,20 +140,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### Batch queries
 
-```rust
+```rust,no_run
 use rust_mc_status::{McClient, ServerEdition, ServerInfo};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = McClient::new();
+    let client = McClient::builder().build();
     let servers = vec![
-        ServerInfo { address: "mc.hypixel.net".into(),                edition: ServerEdition::Java },
-        ServerInfo { address: "geo.hivebedrock.network:19132".into(), edition: ServerEdition::Bedrock },
+        ServerInfo { address: "127.0.0.1:25565".into(), edition: ServerEdition::Java },
+        ServerInfo { address: "127.0.0.1:19132".into(), edition: ServerEdition::Bedrock },
     ];
 
     for (server, result) in client.ping_many(&servers).await {
         match result {
-            Ok(s)  => println!("{}: online ({:.0} ms)", server.address, s.latency),
+            Ok(s) => println!("{}: online ({:.0} ms)", server.address, s.latency),
             Err(e) => println!("{}: {}", server.address, e),
         }
     }
@@ -157,56 +163,79 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### JSON serialisation
 
-```rust
-let status = client.java("mc.hypixel.net").await?;
-let json = serde_json::to_string(&status)?;         // compact
-let json = serde_json::to_string_pretty(&status)?;  // pretty-printed
-// favicon and raw_data are excluded automatically
+```rust,no_run
+use rust_mc_status::McClient;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = McClient::builder().build();
+    let status = client.java("127.0.0.1:25565").await?;
+    let compact = serde_json::to_string(&status)?;         // compact
+    let json = serde_json::to_string_pretty(&status)?;  // pretty-printed
+    println!("{compact}\n{json}"); // favicon and raw_data are excluded automatically
+    Ok(())
+}
 ```
 
 ### Runtime edition selection
 
-```rust
-let edition: ServerEdition = "java".parse()?;
+```rust,no_run
+use rust_mc_status::McClient;
+use rust_mc_status::ServerEdition;
+use std::time::Duration;
 
-// Full status
-let status = client.server("mc.hypixel.net", edition).await?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = McClient::builder().build();
+    let edition: ServerEdition = "java".parse()?;
 
-// Lightweight reachability check only
-let online = client.server("mc.hypixel.net", edition)
-    .timeout(Duration::from_secs(3))
-    .is_online()
-    .await;
+    // Full status
+    let status = client.server("127.0.0.1:25565", edition).await?;
+
+    // Convert the ping result to a boolean
+    let online = client.server("127.0.0.1:25565", edition)
+        .timeout(Duration::from_secs(3))
+        .is_online()
+        .await;
+    Ok(())
+}
 ```
 
 ### Custom address types
 
-```rust
-struct ServerId(String);
-impl From<ServerId> for String { fn from(s: ServerId) -> Self { s.0 } }
+```rust,no_run
+use rust_mc_status::McClient;
 
-let status = client.java(ServerId("mc.hypixel.net".into())).await?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = McClient::builder().build();
+    struct ServerId(String);
+    impl From<ServerId> for String { fn from(s: ServerId) -> Self { s.0 } }
+
+    let status = client.java(ServerId("127.0.0.1:25565".into())).await?;
+    Ok(())
+}
 ```
 
 ## Tower Middleware
 
 Enable with `features = ["tower"]`. Converts `McClient` into a standard `tower::Service` that works with the entire Tower ecosystem — rate limiting, retries, buffering, `tower-http` tracing, and any custom `tower::Layer`.
 
-```rust
-use tower::{ServiceBuilder, ServiceExt};
+```rust,no_run
+use tower::{Service, ServiceBuilder, ServiceExt};
 use rust_mc_status::{McClient, McRetryPolicy, PingRequestTower};
 use std::time::Duration;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn main() -> Result<(), tower::BoxError> {
     let mut svc = ServiceBuilder::new()
         .buffer(64)                                      // Clone + concurrent
         .rate_limit(100, Duration::from_secs(1))         // 100 req/s
         .retry(McRetryPolicy::new(3))                    // 3 attempts on timeout/connection error
-        .service(McClient::new().into_service());
+        .service(McClient::builder().build().into_service());
 
     svc.ready().await?;
-    let resp = svc.call(PingRequestTower::java("mc.hypixel.net")).await?;
+    let resp = svc.call(PingRequestTower::java("127.0.0.1:25565")).await?;
     println!("{:.0} ms", resp.status.latency);
     Ok(())
 }
@@ -216,12 +245,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Implement `tower::Layer` for logging, metrics, or any middleware:
 
-```rust
+```rust,no_run
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use tower::{Layer, Service};
-use rust_mc_status::{McError, PingRequestTower, PingResponseTower};
+use tower::{Layer, Service, ServiceBuilder};
+use rust_mc_status::{McClient, McError, PingRequestTower, PingResponseTower};
 
 #[derive(Clone)]
 struct LogLayer;
@@ -259,34 +288,50 @@ where
 }
 
 // Usage
-let mut svc = ServiceBuilder::new()
-    .layer(LogLayer)
-    .service(McClient::new().into_service());
+fn main() {
+    let _svc = ServiceBuilder::new()
+        .layer(LogLayer)
+        .service(McClient::builder().build().into_service());
+}
 ```
 
 ## SRV Record Lookup
 
-When pinging a Java server **without** an explicit port, the library queries `_minecraft._tcp.{hostname}` for SRV records — exactly as the official Minecraft client does. Results are cached for 5 minutes.
+When pinging a Java server **without** an explicit port, the library queries `_minecraft._tcp.{hostname}` for SRV records. Results are cached for 5 minutes.
 
-```rust
-// SRV lookup performed automatically
-let status = client.java("hypixel.net").await?;
+```rust,no_run
+use rust_mc_status::McClient;
 
-// Explicit port — SRV lookup skipped
-let status = client.java("mc.hypixel.net:25565").await?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = McClient::builder().build();
+    // Replace localhost with the host that advertises your SRV record
+    let status = client.java("localhost").await?;
+
+    // Explicit port — SRV lookup skipped
+    let status = client.java("127.0.0.1:25565").await?;
+    Ok(())
+}
 ```
 
 ## MOTD Formatting
 
-```rust
-use rust_mc_status::strip_formatting;
+```rust,no_run
+use rust_mc_status::McClient;
 
-let raw = "§aHypixel §c[1.8/1.21]";
-println!("{}", strip_formatting(raw)); // "Hypixel [1.8/1.21]"
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = McClient::builder().build();
+    use rust_mc_status::strip_formatting;
 
-// Or via the wrapper method
-let status = client.java("mc.hypixel.net").await?;
-println!("{}", status.motd_clean()); // same result
+    let raw = "§aHypixel §c[1.8/1.21]";
+    println!("{}", strip_formatting(raw)); // "Hypixel [1.8/1.21]"
+
+    // Or via the wrapper method
+    let status = client.java("127.0.0.1:25565").await?;
+    println!("{}", status.motd_clean()); // same result
+    Ok(())
+}
 ```
 
 ## Examples
@@ -297,14 +342,14 @@ println!("{}", status.motd_clean()); // same result
 | `advanced_usage` | Batch queries, plugins, mods, favicon saving |
 | `cache_management` | LRU cache stats, warm/cold timing, `clear_caches()` |
 | `tower_usage` | Tower middleware: rate limiting, retries, buffer, custom Layer |
-| `srv_lookup_example` | SRV record behaviour |
-| `performance_test` | Benchmarking (run with `--release`) |
+| `proxy_usage` | SOCKS5, HTTP CONNECT (`--features proxy`) |
+
+The files in `examples/` include public addresses. Replace them with your own endpoints before running. To check compilation without pinging servers, use the following commands.
 
 ```bash
-cargo run --example basic_usage
-cargo run --example cache_management
-cargo run --example tower_usage --features tower
-cargo run --example performance_test --release
+cargo check --examples
+cargo check --example tower_usage --features tower
+cargo check --example proxy_usage --features proxy
 ```
 
 ## API Reference
@@ -313,10 +358,10 @@ cargo run --example performance_test --release
 
 | Method | Description |
 |---|---|
-| `new()` | Default settings (10 s timeout, 10 parallel, 1024 cache) |
-| `with_timeout(Duration)` | Global request timeout |
-| `with_max_parallel(usize)` | Max concurrent pings in `ping_many` |
-| `with_cache_size(usize)` | LRU cache capacity for DNS and SRV |
+| `McClient::builder().build()` | Default settings (10 s timeout, 10 parallel, 1024 cache) |
+| `timeout(Duration)` | Global request timeout |
+| `max_parallel(usize)` | Max concurrent pings in `ping_many` |
+| `dns_cache_size(usize)` | LRU cache capacity for DNS and SRV |
 | `into_service()` *(tower)* | Convert to `McService` for Tower middleware |
 
 ### Ping methods
@@ -335,7 +380,7 @@ cargo run --example performance_test --release
 | Type | Description |
 |---|---|
 | `McService` | `tower::Service<PingRequestTower>` — wraps `McClient` |
-| `McRetryPolicy` | Retries on `Timeout` / `ConnectionError`; configurable attempt count |
+| `McRetryPolicy` | Retries on `Timeout` / `NetworkError::Connection`; configurable attempt count |
 | `PingRequestTower` | Request type with `.java(addr)` / `.bedrock(addr)` constructors |
 | `PingResponseTower` | Response containing `status: ServerStatus` |
 
@@ -356,30 +401,34 @@ cargo run --example performance_test --release
 
 ### Cache methods (all `async`)
 
-`cache_stats().await`, `clear_caches().await`
+`cache_stats().await`, `clear_caches().await`, `clear_response_cache().await`
 
 ## Error Handling
 
-```rust
-use rust_mc_status::McError;
+```rust,no_run
+use rust_mc_status::{McClient, McError, NetworkError, StatusExt};
 
-match client.java("server.com").await {
-    Ok(s)                              => println!("online: {}", s.display_players()),
-    Err(McError::Timeout)              => println!("timed out"),
-    Err(McError::DnsError(msg))        => println!("DNS: {}", msg),
-    Err(McError::ConnectionError(msg)) => println!("connection: {}", msg),
-    Err(e)                             => println!("error: {}", e),
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = McClient::builder().build();
+
+    match client.java("127.0.0.1:25565").await {
+        Ok(s) => println!("online: {}", s.display_players()),
+        Err(McError::Network(NetworkError::Timeout)) => println!("timed out"),
+        Err(McError::Network(NetworkError::Dns(msg))) => println!("DNS: {}", msg),
+        Err(McError::Network(NetworkError::Connection(msg))) => println!("connection: {}", msg),
+        Err(e) => println!("error: {}", e),
+    }
+    Ok(())
 }
 ```
 
 ## Performance Notes
 
-- DNS and SRV results cached for 5 minutes with LRU eviction — no memory leaks
 - `tokio::sync::RwLock` allows concurrent readers with minimal contention
 - `SmallVec` for player sample (≤ 12), plugins (≤ 8), and mods (≤ 8) — stack-allocated for common case
 - Per-request `.timeout()` reduces tail latency in batch scenarios without touching the client
 - `ping_bedrock` uses UDP; `ping_java` uses TCP with `TCP_NODELAY`
-- Default build has zero tower/async-trait dependency — only pulled in with `features = ["tower"]`
 
 ## License
 

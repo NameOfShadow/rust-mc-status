@@ -4,7 +4,7 @@
 //! - Anonymous SOCKS5 proxy (Java/TCP only)
 //! - Authenticated SOCKS5 proxy
 //! - HTTP CONNECT proxy (Squid, Nginx, corporate firewalls)
-//! - SOCKS5 with UDP support (Java + Bedrock)
+//! - SOCKS5 with declared UDP capability (Java only)
 //! - Expected error when Bedrock used with a TCP-only proxy
 //! - Proxy + response cache combined
 //! - Multiple clients with different proxies
@@ -135,9 +135,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(s) => println!("   ✅ Unexpected: {}", s.display_players()),
         Err(McError::Proxy(ProxyError::UdpUnsupported(addr))) => {
             println!("   ❌ ProxyUdpUnsupported({addr}) ← expected, no network attempt made");
-            println!(
-                "      Use ProxyConfig::socks5_with_udp() if your proxy supports UDP ASSOCIATE."
-            );
+            println!("      UDP relay is not implemented. No direct packet was sent.");
         }
         Err(e) => println!("   ❌ {e}"),
     }
@@ -158,14 +156,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     sep();
 
-    // ─── 5. SOCKS5 with UDP support — Java + Bedrock ──────────────────────────
-    //
-    // Use socks5_with_udp() only when your proxy genuinely supports UDP
-    // ASSOCIATE (e.g. dante with udp_relay yes, shadowsocks-libev, tun2socks).
-    // With this flag, Bedrock pings are attempted — if UDP is not actually
-    // supported the ping will time out rather than fail immediately.
-
-    println!("5. SOCKS5 with UDP ASSOCIATE — Java + Bedrock");
+    // The configuration records proxy capabilities. The client cannot relay UDP.
+    println!("5. SOCKS5 with UDP declared — Java only");
     let client = McClient::builder()
         .timeout(Duration::from_secs(10))
         .proxy(ProxyConfig::socks5_with_udp("127.0.0.1:1080"))
@@ -179,15 +171,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ),
         Err(e) => println!("   ❌ Java    {e}"),
     }
-    match client.bedrock("geo.hivebedrock.network").await {
-        Ok(s) => println!(
-            "   ✅ Bedrock {} | {} ms | {}",
-            s.display_players(),
-            s.latency_ms() as u32,
-            s.edition()
-        ),
-        Err(e) => println!("   ❌ Bedrock {e}"),
-    }
+    assert!(matches!(
+        client.bedrock("127.0.0.1:19132").await,
+        Err(McError::Proxy(ProxyError::UdpUnsupported(_)))
+    ));
 
     sep();
 
@@ -267,11 +254,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  Constructor                    Protocol     UDP (Bedrock)  Auth");
     println!("  ─────────────────────────────  ───────────  ─────────────  ────────");
     println!("  ProxyConfig::socks5(addr)      SOCKS5       ❌             optional");
-    println!("  ProxyConfig::socks5_with_udp   SOCKS5+UDP   ✅             optional");
+    println!("  ProxyConfig::socks5_with_udp   SOCKS5       ❌             optional");
     println!("  ProxyConfig::http(addr)        HTTP CONNECT ❌             optional");
     println!();
     println!("  .with_auth(\"user\", \"pass\")  — works for all three");
-    println!("  Bedrock without UDP support    — fails immediately, no network attempt");
+    println!("  Bedrock with any proxy    — fails immediately, no network attempt");
 
     Ok(())
 }

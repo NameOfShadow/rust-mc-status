@@ -115,7 +115,7 @@ impl DnsResolver {
     /// (DNS error, no SRV record, timeout) so callers can transparently fall
     /// back to a plain A/AAAA lookup.
     ///
-    /// Results are cached for [`DNS_CACHE_TTL`] (5 minutes).
+    /// Results are cached for `DNS_CACHE_TTL` (5 minutes).
     pub async fn lookup_srv(&self, host: &str, tout: Duration) -> Option<(String, u16)> {
         // Fast path — check SRV cache before going to the network
         {
@@ -153,7 +153,7 @@ impl DnsResolver {
     /// Resolve `host:port` to a [`SocketAddr`].
     ///
     /// Prefers IPv4 addresses when both A and AAAA records are returned.
-    /// Results are cached for [`DNS_CACHE_TTL`] (5 minutes).
+    /// Results are cached for `DNS_CACHE_TTL` (5 minutes).
     ///
     /// Resolution is performed in a `spawn_blocking` task because
     /// `std::net::ToSocketAddrs` is a blocking call.

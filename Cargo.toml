@@ -2,6 +2,7 @@
 name = "rust-mc-status"
 version = "3.0.0"
 edition = "2024"
+rust-version = "1.88"
 authors = ["NameOfShadow 0nameofshadow0@gmail.com"]
 description = "High-performance asynchronous Rust library for querying Minecraft server status (Java & Bedrock)"
 repository = "https://github.com/NameOfShadow/rust-mc-status"
@@ -13,6 +14,7 @@ documentation = "https://docs.rs/rust-mc-status"
 
 [features]
 default = []
+full = ["proxy", "tower"]
 proxy = ["dep:tokio-socks"]
 tower = [
     "dep:tower",
@@ -42,3 +44,11 @@ tokio-socks = { version = "0.5.2", optional = true }
 tokio       = { version = "1.52.1", features = ["macros", "rt-multi-thread"] }
 tracing      = "0.1"
 tracing-subscriber = "0.3"
+
+[[example]]
+name = "proxy_usage"
+required-features = ["proxy"]
+
+[[example]]
+name = "tower_usage"
+required-features = ["tower"]

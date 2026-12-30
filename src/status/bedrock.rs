@@ -127,7 +127,7 @@ impl BedrockServerStatus {
     /// Access the underlying [`ServerStatus`] directly.
     ///
     /// Use this to access `dns`, `meta`, or to match on
-    /// [`ServerData::Bedrock`](crate::ServerData::Bedrock) for the full
+    /// [`ServerData::Bedrock`] for the full
     /// [`BedrockStatus`](crate::BedrockStatus).
     pub fn raw(&self) -> &ServerStatus {
         &self.0

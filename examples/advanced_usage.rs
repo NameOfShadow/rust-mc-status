@@ -78,15 +78,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         println!("  Description: {}", java_status.description);
 
                         // Show player sample if available
-                        if let Some(sample) = &java_status.players.sample {
-                            if !sample.is_empty() {
-                                println!("  Online players sample:");
-                                for player in sample.iter().take(5) {
-                                    println!("    - {}", player.name);
-                                }
-                                if sample.len() > 5 {
-                                    println!("    ... and {} more", sample.len() - 5);
-                                }
+                        if let Some(sample) = &java_status.players.sample
+                            && !sample.is_empty()
+                        {
+                            println!("  Online players sample:");
+                            for player in sample.iter().take(5) {
+                                println!("    - {}", player.name);
+                            }
+                            if sample.len() > 5 {
+                                println!("    ... and {} more", sample.len() - 5);
                             }
                         }
 
@@ -104,38 +104,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
 
                         // Plugins
-                        if let Some(ref plugins) = java_status.plugins {
-                            if !plugins.is_empty() {
-                                println!("  Plugins ({}):", plugins.len());
-                                for plugin in plugins.iter().take(10) {
-                                    let version_info = plugin
-                                        .version
-                                        .as_ref()
-                                        .map(|v| format!(" v{}", v))
-                                        .unwrap_or_default();
-                                    println!("    - {}{}", plugin.name, version_info);
-                                }
-                                if plugins.len() > 10 {
-                                    println!("    ... and {} more plugins", plugins.len() - 10);
-                                }
+                        if let Some(ref plugins) = java_status.plugins
+                            && !plugins.is_empty()
+                        {
+                            println!("  Plugins ({}):", plugins.len());
+                            for plugin in plugins.iter().take(10) {
+                                let version_info = plugin
+                                    .version
+                                    .as_ref()
+                                    .map(|v| format!(" v{}", v))
+                                    .unwrap_or_default();
+                                println!("    - {}{}", plugin.name, version_info);
+                            }
+                            if plugins.len() > 10 {
+                                println!("    ... and {} more plugins", plugins.len() - 10);
                             }
                         }
 
                         // Mods
-                        if let Some(ref mods) = java_status.mods {
-                            if !mods.is_empty() {
-                                println!("  Mods ({}):", mods.len());
-                                for mod_ in mods.iter().take(10) {
-                                    let version_info = mod_
-                                        .version
-                                        .as_ref()
-                                        .map(|v| format!(" v{}", v))
-                                        .unwrap_or_default();
-                                    println!("    - {}{}", mod_.modid, version_info);
-                                }
-                                if mods.len() > 10 {
-                                    println!("    ... and {} more mods", mods.len() - 10);
-                                }
+                        if let Some(ref mods) = java_status.mods
+                            && !mods.is_empty()
+                        {
+                            println!("  Mods ({}):", mods.len());
+                            for mod_ in mods.iter().take(10) {
+                                let version_info = mod_
+                                    .version
+                                    .as_ref()
+                                    .map(|v| format!(" v{}", v))
+                                    .unwrap_or_default();
+                                println!("    - {}{}", mod_.modid, version_info);
+                            }
+                            if mods.len() > 10 {
+                                println!("    ... and {} more mods", mods.len() - 10);
                             }
                         }
 
