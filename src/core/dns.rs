@@ -38,31 +38,45 @@ static RESOLVER: OnceCell<Arc<Resolver<TokioRuntimeProvider>>> = OnceCell::const
 #[cfg(test)]
 mod tests;
 
-async fn global_resolver() -> Arc<Resolver<TokioRuntimeProvider>> {
-    #[cfg(test)]
-    if let Ok(resolver) = tests::TEST_RESOLVER.try_with(Arc::clone) {
-        return resolver;
+fn build_resolver(
+    config: ResolverConfig,
+    mut opts: ResolverOpts,
+) -> Option<Arc<Resolver<TokioRuntimeProvider>>> {
+    if config.name_servers.is_empty() {
+        return None;
     }
-    RESOLVER
-        .get_or_init(|| async {
-            let mut opts = ResolverOpts::default();
-            // Keep positive results cached for at least 60 s regardless of TTL.
-            opts.cache_size = 1000;
-            opts.positive_min_ttl = Some(Duration::from_secs(60));
-            // Suppress NXDOMAIN flooding by caching negative results for 10 s.
-            opts.negative_min_ttl = Some(Duration::from_secs(10));
-            Arc::new(
-                Resolver::builder_with_config(
-                    ResolverConfig::default(),
-                    TokioRuntimeProvider::default(),
-                )
-                .with_options(opts)
-                .build()
-                .expect("failed to build DNS resolver"),
-            )
+    opts.cache_size = 1000;
+    opts.positive_min_ttl = Some(Duration::from_secs(60));
+    opts.negative_min_ttl = Some(Duration::from_secs(10));
+    Resolver::builder_with_config(config, TokioRuntimeProvider::default())
+        .with_options(opts)
+        .build()
+        .ok()
+        .map(Arc::new)
+}
+
+async fn global_resolver() -> Option<Arc<Resolver<TokioRuntimeProvider>>> {
+    #[cfg(test)]
+    if let Ok(config) = tests::TEST_CONFIG.try_with(Clone::clone) {
+        return build_resolver(config, ResolverOpts::default());
+    }
+    #[cfg(any(unix, windows))]
+    return RESOLVER
+        .get_or_try_init(|| async {
+            // Hickory 0.26's default config has no upstream servers. Reading
+            // the OS settings can block on filesystem or registry access.
+            let (config, opts) =
+                tokio::task::spawn_blocking(hickory_resolver::system_conf::read_system_conf)
+                    .await
+                    .map_err(|_| ())?
+                    .map_err(|_| ())?;
+            build_resolver(config, opts).ok_or(())
         })
         .await
-        .clone()
+        .ok()
+        .cloned();
+    #[cfg(not(any(unix, windows)))]
+    None
 }
 
 // ─── DnsResolver ─────────────────────────────────────────────────────────────
@@ -122,6 +136,8 @@ impl DnsResolver {
     /// (DNS error, no SRV record, timeout) so callers can transparently fall
     /// back to a plain A/AAAA lookup.
     ///
+    /// Uses the system DNS configuration on Unix and Windows. Missing
+    /// configuration falls back to ordinary host resolution by the caller.
     /// Results are cached for `DNS_CACHE_TTL` (5 minutes).
     pub async fn lookup_srv(&self, host: &str, tout: Duration) -> Option<(String, u16)> {
         // Fast path — check SRV cache before going to the network
@@ -135,8 +151,11 @@ impl DnsResolver {
         }
 
         let name = format!("_minecraft._tcp.{}", host);
-        let resolver = global_resolver().await;
-        let res = timeout(tout, resolver.srv_lookup(&name)).await.ok()?.ok()?;
+        let res = timeout(tout, async {
+            global_resolver().await?.srv_lookup(&name).await.ok()
+        })
+        .await
+        .ok()??;
 
         let record = res.answers().iter().find_map(|r| {
             if let hickory_resolver::proto::rr::RData::SRV(s) = &r.data {

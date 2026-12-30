@@ -11,19 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Release notes
 
+- Fixed a Linux link failure in minimal applications using Hickory 0.26.4. The SDK enables `once_cell/std` directly, so applications using the SDK and Tokio no longer need a separate `once_cell` dependency for this workaround.
+
 - Java MOTDs preserve literal text in arrays and nested `extra` components, including empty roots. The original JSON remains available in `JavaStatus::raw_data`.
+- Java hostname lookups now use system DNS servers for SRV discovery on Unix and Windows. An empty Hickory configuration previously skipped working SRV routes and could cause a timeout. An explicit port still bypasses SRV.
 - Java reads one bounded status frame. Invalid VarInts, conflicting lengths and truncated packets are rejected. A peer that sends a complete status can keep the connection open.
 - A ping's timeout covers DNS, cache waits and network I/O. Cancelling a shared request frees its slot. Waiting callers retain typed network errors and their own timeout limits.
 - Batch requests keep one result per input even if a worker fails. Zero parallelism and cache capacities become one. Zero response TTL still disables caching.
 - **Proxy behavior change.** In 3.0.0, `socks5_with_udp` could send Bedrock traffic directly. In 3.0.1 any configured proxy causes `ProxyError::UdpUnsupported` before DNS or UDP. Java TCP proxy support is unchanged. UDP ASSOCIATE remains unimplemented.
 - `full` enables `proxy` and `tower`. The declared minimum Rust version is 1.88, matching the locked Hickory dependencies. The 3.0 client API is preserved.
-- Updated dependencies within the Rust 1.88 limit. The `tower` feature no longer pulls in the unused HTTP middleware and compression stack. `pin-project-lite` remains a transitive dependency. Hickory no longer enables unused OS resolver-configuration readers; the existing explicit resolver configuration is unchanged.
+- Updated dependencies within the Rust 1.88 limit. The `tower` feature no longer pulls in the unused HTTP middleware and compression stack. `pin-project-lite` remains a transitive dependency.
 
 ### Verification and limits
 
 Run `cargo run --example quickstart` for a loopback demonstration of nested MOTD text and response caching. Run `cargo test --lib core::dns::tests` for the local SRV and TCP scenarios.
 
-In the loopback fixture an outer frame length one byte too large produced a timeout on 3.0.0 and now produces `ProtocolError::InvalidResponse`. The cause of the separate server-specific timeout in [#2](https://github.com/NameOfShadow/rust-mc-status/issues/2) remains unknown.
+In the loopback fixture an outer frame length one byte too large produced a timeout on 3.0.0 and now produces `ProtocolError::InvalidResponse`. The hostname timeout in [#2](https://github.com/NameOfShadow/rust-mc-status/issues/2) was reproduced with an empty resolver configuration. Using system DNS restored the status response in the December retest. The July network trace is unavailable.
 
 ---
 

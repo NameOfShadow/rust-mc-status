@@ -19,7 +19,7 @@ The earlier changelog reserved Java legacy for 3.1 and Query for 3.2. NetherNet 
 
 - [x] Fix compound MOTD loss in [issue #2](https://github.com/NameOfShadow/rust-mc-status/issues/2): nested Java MOTD components, arrays and empty root text with extra. Retain raw JSON and add local component fixtures.
 - [x] Compare 3.0.0 with 3.0.1 on a local SRV and TCP fixture. Both accept a valid response without EOF and time out on silence. An inflated frame length causes a timeout on 3.0.0 and a protocol error on 3.0.1.
-- [ ] Identify the cause of the specific #2 timeout. Needed from the reporter: minimal caller code with settings and elapsed time, SRV and A/AAAA results and selected destination, plus a redacted trace showing whether TCP connected and which status bytes arrived. Compare with a successful client on the same network.
+- [x] Restore SRV discovery through system DNS servers. The December retest of the hostname in #2 timed out with an empty configuration and returned a status after the fix.
 - [x] Guarantee in-flight cache cleanup on invalid address, DNS error, timeout, cancellation and all other exit paths; waiting callers must not hang. Preserve typed network errors and respect individual request deadlines.
 - [x] Stop silently bypassing an opted-in SOCKS5 UDP proxy for Bedrock. Until traffic is actually routed via UDP ASSOCIATE, return explicit unsupported error; never fall back to a direct connection without explicit consent.
 - [x] Enforce one overall operation deadline, strict Java frame/VarInt bounds, bounded reads and correct packet boundaries; test fragmented, slow, truncated and malformed responses locally.
@@ -34,7 +34,7 @@ The earlier changelog reserved Java legacy for 3.1 and Query for 3.2. NetherNet 
 - [ ] Validate Bedrock pong source, packet ID, header, timestamp and payload length; use appropriate socket family.
 - [ ] Review Java handshake protocol version and status/pong timing against current server implementations. Avoid treating full query time or cache lookup time as network RTT.
 - [ ] Check Serde roundtrip for Bedrock edition tags, rich MOTD fields and documentation promises. Do not silently change existing JSON schemas.
-- [ ] Resolve the real downstream DNS workaround in [MineRStatus](https://github.com/MSCPO/MineRStatus/blob/main/src/status.rs): optional explicitly configured/system DNS resolver, correct SRV expiry and negative cache, shared deadline and original virtual hostname. Preserve current defaults; do not silently enable external DNS-over-HTTPS.
+- [ ] Resolve the real downstream DNS workaround in [MineRStatus](https://github.com/MSCPO/MineRStatus/blob/main/src/status.rs): optional explicitly configured DNS resolver (system DNS routing restored in 3.0.1), correct SRV expiry and negative cache, shared deadline and original virtual hostname. Preserve current defaults; do not silently enable external DNS-over-HTTPS.
 - [ ] Review [legacy SRV PR #1](https://github.com/NameOfShadow/rust-mc-status/pull/1) semantically; old PR conflicts with current architecture. Credit the contributor and retain relevant behavior with tests; no wholesale cherry-pick or auto-merge.
 
 ## 3.1.0 — Modern Bedrock

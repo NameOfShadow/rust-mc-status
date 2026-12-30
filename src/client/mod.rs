@@ -179,9 +179,11 @@ impl McClient {
     ///
     /// The returned future may fail with:
     /// - [`McError::Config`] — if `address` is malformed.
-    /// - [`McError::Network`] — DNS failure, UDP send/receive error, or timeout.
+    /// - [`McError::Network`] — DNS failure or timeout.
+    /// - [`McError::Io`] — UDP bind, send or receive failure.
     /// - [`McError::Protocol`] — pong packet too short or malformed MOTD.
-    /// - `McError::Proxy` — proxy does not support UDP *(feature = "proxy")*.
+    /// - `McError::Proxy` — any configured proxy returns `ProxyError::UdpUnsupported`
+    ///   before DNS or UDP, including `socks5_with_udp` (feature `proxy`).
     ///
     /// # Example
     ///

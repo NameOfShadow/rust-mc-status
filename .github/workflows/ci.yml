@@ -31,6 +31,20 @@ jobs:
       - run: cargo +stable doc --locked --no-deps ${{ matrix.flags }}
         env:
           RUSTDOCFLAGS: "-D warnings"
+      - name: Link and run a standalone consumer without SDK dev-dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.flags == ''
+        shell: bash
+        run: |
+          set -eux
+          sdk="$PWD"
+          cd "$(mktemp -d)"
+          cargo +stable new --vcs none consumer
+          cd consumer
+          cargo +stable add --path "$sdk"
+          cargo +stable add tokio@1 --features macros,rt-multi-thread,net,io-util
+          cp "$sdk/examples/quickstart.rs" src/main.rs
+          cargo +stable build --locked
+          cargo +stable run --locked
 
   msrv:
     runs-on: ubuntu-latest

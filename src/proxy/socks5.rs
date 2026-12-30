@@ -84,7 +84,7 @@ pub enum UdpSupport {
 /// Which proxy protocol to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProxyKind {
-    /// SOCKS5 proxy — supports both TCP and optionally UDP (via UDP ASSOCIATE).
+    /// SOCKS5 proxy for Java TCP. This client does not implement UDP ASSOCIATE.
     Socks5,
     /// HTTP CONNECT proxy — TCP tunnel only, no UDP.
     ///

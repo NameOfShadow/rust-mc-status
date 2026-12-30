@@ -14,7 +14,7 @@ use tokio::{
 };
 
 tokio::task_local! {
-    pub(super) static TEST_RESOLVER: Arc<Resolver<TokioRuntimeProvider>>;
+    pub(super) static TEST_CONFIG: ResolverConfig;
 }
 
 const HOST: &str = "status.test";
@@ -53,17 +53,12 @@ enum Reply {
     Silent,
 }
 
-async fn scenario(reply: Reply) {
+async fn scenario(reply: Reply, explicit_port: bool) {
     let dns = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let addr = dns.local_addr().unwrap();
     let mut ns = NameServerConfig::udp(addr.ip());
     ns.connections[0].port = addr.port();
-    let resolver = Resolver::builder_with_config(
-        ResolverConfig::from_parts(None, vec![], vec![ns]),
-        TokioRuntimeProvider::default(),
-    )
-    .build()
-    .unwrap();
+    let config = ResolverConfig::from_parts(None, vec![], vec![ns]);
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -104,12 +99,28 @@ async fn scenario(reply: Reply) {
     } else {
         Duration::from_millis(500)
     };
-    let ping = TEST_RESOLVER.scope(
-        Arc::new(resolver),
-        client.java(HOST).timeout(budget).into_future(),
+    let address = if explicit_port {
+        format!("{HOST}:25565")
+    } else {
+        HOST.to_owned()
+    };
+    let ping = TEST_CONFIG.scope(config, client.java(address).timeout(budget).into_future());
+    let result = if explicit_port {
+        // The cached A result maps the explicit default port to the local fixture.
+        let (_, result) = tokio::join!(server, ping);
+        assert_eq!(
+            dns.try_recv_from(&mut [0]).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        result
+    } else {
+        let (_, _, result) = tokio::join!(answer_srv(dns, port), server, ping);
+        result
+    };
+    assert_eq!(
+        client.cache_stats().await.srv_entries,
+        usize::from(!explicit_port)
     );
-    let (_, _, result) = tokio::join!(answer_srv(dns, port), server, ping);
-    assert_eq!(client.cache_stats().await.srv_entries, 1);
     match reply {
         Reply::Valid => {
             let status = result.unwrap();
@@ -133,21 +144,36 @@ async fn scenario(reply: Reply) {
 
 #[tokio::test]
 async fn srv_status_does_not_wait_for_eof() {
-    timeout(Duration::from_secs(4), scenario(Reply::Valid))
+    timeout(Duration::from_secs(4), scenario(Reply::Valid, false))
         .await
         .unwrap();
 }
 
 #[tokio::test]
 async fn srv_silent_peer_times_out() {
-    timeout(Duration::from_secs(4), scenario(Reply::Silent))
+    timeout(Duration::from_secs(4), scenario(Reply::Silent, false))
         .await
         .unwrap();
 }
 
 #[tokio::test]
 async fn srv_inconsistent_lengths_are_not_a_timeout() {
-    timeout(Duration::from_secs(4), scenario(Reply::InflatedLength))
+    timeout(
+        Duration::from_secs(4),
+        scenario(Reply::InflatedLength, false),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn explicit_default_port_skips_srv() {
+    timeout(Duration::from_secs(4), scenario(Reply::Valid, true))
         .await
         .unwrap();
+}
+
+#[test]
+fn empty_config_disables_srv() {
+    assert!(build_resolver(ResolverConfig::default(), ResolverOpts::default()).is_none());
 }
