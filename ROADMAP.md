@@ -34,6 +34,7 @@ The earlier changelog reserved Java legacy for 3.1 and Query for 3.2. NetherNet 
 - [ ] Validate Bedrock pong source, packet ID, header, timestamp and payload length; use appropriate socket family.
 - [ ] Review Java handshake protocol version and status/pong timing against current server implementations. Avoid treating full query time or cache lookup time as network RTT.
 - [ ] Check Serde roundtrip for Bedrock edition tags, rich MOTD fields and documentation promises. Do not silently change existing JSON schemas.
+- [ ] Resolve the real downstream DNS workaround in [MineRStatus](https://github.com/MSCPO/MineRStatus/blob/main/src/status.rs): optional explicitly configured/system DNS resolver, correct SRV expiry and negative cache, shared deadline and original virtual hostname. Preserve current defaults; do not silently enable external DNS-over-HTTPS.
 - [ ] Review [legacy SRV PR #1](https://github.com/NameOfShadow/rust-mc-status/pull/1) semantically; old PR conflicts with current architecture. Credit the contributor and retain relevant behavior with tests; no wholesale cherry-pick or auto-merge.
 
 ## 3.1.0 — Modern Bedrock
@@ -59,9 +60,10 @@ Sources: [Mojang protocol guide](https://github.com/Mojang/bedrock-protocol-docs
 | Everyday use | A default reusable client, simple status accessors, concise batch setup and recognizable error helpers. |
 | Advanced | The existing builder, explicit deadlines, caching, proxy, typed errors, Tower and protocol diagnostics. |
 
-- [ ] Add inherent convenience methods on typed status wrappers (for example `display_players()`, `motd_clean()`, `latency_ms()`, `is_cached()`) so common operations do not require importing `StatusExt`; retain the trait and identical behavior.
+- [ ] Add inherent convenience methods on typed status wrappers (for example `display_players()`, `latency_ms()`, `is_online()`, `ip()`, `hostname()` and `port()`) so common operations do not require importing `StatusExt`; retain the trait and identical behavior. Keep the existing inherent `motd_clean()` and `is_cached()` methods.
 - [ ] Implement `Default` for `McClient` using the existing builder defaults. Keep the builder as the configuration path; no hidden network operation or changed default policy during construction.
 - [ ] Add concise, additive `ServerInfo::java(address)` and `ServerInfo::bedrock(address)` constructors for mixed batches, retaining public fields and one result per input.
+- [ ] Add typed Java accessors for protocol version, optional player sample, rich MOTD components and a bounded `favicon_bytes()` decoder without file I/O. Preserve raw fields and distinguish missing/incomplete player samples from a complete player list. Real consumers: [Tauri launcher](https://github.com/CyberCaban/minecraft-server-launcher/blob/master/src-tauri/src/server_tasks/players.rs), [CraftMan](https://github.com/Oreo412/CraftMan/blob/main/craftman-agent/src/mods/query_handler.rs), [Ruze](https://github.com/OscillatingBlock/Ruze/blob/main/src/discord_bot/commands.rs).
 - [ ] Provide simple error predicates/classification (such as `is_timeout()` and `is_connection_error()`) without removing the detailed `McError` hierarchy. Document the distinction between an unreachable server, DNS/transport failure, an invalid reply and an actual status; never turn an ambiguous error into a definite offline result.
 - [ ] Put a copyable, minimal installation + one-shot example first in both READMEs and crate-level docs. Follow with default client, batch, and advanced recipes; include a local fixture, expected result, cached-latency semantics, common failures and migration examples. Do not require learning advanced architecture to query one server.
 - [ ] Test from a separate fresh consumer crate on Rust 1.88 with default features (no hidden imports), then all optional feature sets, doctests and existing 3.x examples. Use explicit local Java and Bedrock fixtures; keep established APIs, JSON schema and error matching working. Check that the same simple workflow supports both editions.
@@ -70,7 +72,8 @@ Sources: [Mojang protocol guide](https://github.com/Mojang/bedrock-protocol-docs
 ## 3.2.0 — Monitoring SDK (validate before committing)
 
 - [ ] Add opt-in observation metadata: DNS/connect/status/pong times, actual transport, observation timestamp, cache age and original measured latency. Keep existing API/serde semantics stable.
-- [ ] Make retries/deadlines/backpressure and cache failure behavior predictable for large configured server lists; optional metrics and tracing, no implicit scanning.
+- [ ] Make retries/deadlines/backpressure and cache failure behavior predictable for explicitly configured server lists; opt-in readiness/retry helper with interval/backoff, total deadline and cancellation, so [MinecraftHealthCheck](https://github.com/Endkind/MinecraftHealthCheck/blob/master/src/main.rs) and [DrakonixAnvil](https://github.com/meltingscales/DrakonixAnvil) need less polling boilerplate. Keep application-specific Docker checks external.
+- [ ] Evaluate explicit opt-in Java/Bedrock auto-detection for one supplied target with shared deadline and both error causes; no implicit scanning. [MineRStatus](https://github.com/MSCPO/MineRStatus/blob/main/src/status.rs) currently performs its own parallel probes. Preserve legacy behavior and handle ambiguity honestly.
 - [ ] Evaluate Java Legacy and GameSpy Query separately. Existing public model variants are reserved, but only implement the protocols when real users or comparison fixtures justify them.
 - [ ] Provide richer MOTD accessors/format rendering only when requested; preserve raw response and escape any HTML output.
 - [ ] Add a small, runnable Axum/Tower example and a Prometheus / explicit allow-listed server monitoring example, rather than a new dashboard or hosted status service.
@@ -79,7 +82,7 @@ Sources: [Mojang protocol guide](https://github.com/Mojang/bedrock-protocol-docs
 
 **3.0.1 demo draft, 10 seconds after compilation.** Start with the terminal command `cargo run --quiet --example quickstart`. Show the reconstructed MOTD and the two calls sharing one TCP connection. End with `status_json` for bot and dashboard developers and the 2.x migration link. Track reported successful integrations separately from downloads. The connection count describes this fixture only.
 
-Baseline, 2026-12-30: 10 GitHub stars; 2 forks; open issue #2 and PR #1; 4,887 crates.io download events lifetime, 616 recent (~90 days). These are not unique users. Independent downstream integrations not verified yet.
+Baseline, 2026-12-30: 10 GitHub stars; 2 forks; open issue #2 and PR #1; 4,887 crates.io download events lifetime, 616 recent (~90 days). These are not unique users. Source audit later on 2026-12-30 verified 9 distinct public downstream repositories with a direct dependency and calls (5 on 2.x and 4 on 3.x), plus a vendored derivative fork. One of the 9 is listed by crates.io reverse dependencies. This is source-level usage, not confirmed deployments or endorsement. See linked examples in the roadmap; prioritize observed integration friction.
 
 Positioning: a local, embeddable, typed Rust status SDK for professional Minecraft monitoring: modern Java/Bedrock compatibility, deadlines, cache / coalescing, Tower and explicit proxy semantics. Not the first NetherNet crate; [mc-motd](https://github.com/BE-Community-Dev/mc-motd) and mature [mcstatus](https://github.com/py-mine/mcstatus) already support it. Compare [rustmc](https://docs.rs/rustmc/latest/rustmc/) and [minecraft-pinger](https://github.com/Flash303/minecraft-pinger) honestly, especially compatibility and deadline behavior. First prove correctness; benchmark only reproducible workloads.
 
