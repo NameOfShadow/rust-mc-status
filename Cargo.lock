@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "rust-mc-status"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hickory-resolver",

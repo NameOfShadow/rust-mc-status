@@ -7,13 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## 3.0.1 (unreleased)
+
+### Release notes
+
+- Java MOTDs preserve literal text in arrays and nested `extra` components, including empty roots. The original JSON remains available in `JavaStatus::raw_data`.
+- Java reads one bounded status frame. Invalid VarInts, conflicting lengths and truncated packets are rejected. A peer that sends a complete status can keep the connection open.
+- A ping's timeout covers DNS, cache waits and network I/O. Cancelling a shared request frees its slot. Waiting callers retain typed network errors and their own timeout limits.
+- Batch requests keep one result per input even if a worker fails. Zero parallelism and cache capacities become one. Zero response TTL still disables caching.
+- **Proxy behavior change.** In 3.0.0, `socks5_with_udp` could send Bedrock traffic directly. In 3.0.1 any configured proxy causes `ProxyError::UdpUnsupported` before DNS or UDP. Java TCP proxy support is unchanged. UDP ASSOCIATE remains unimplemented.
+- `full` enables `proxy` and `tower`. The declared minimum Rust version is 1.88, matching the locked Hickory dependencies. The 3.0 client API is preserved.
+
+### Verification and limits
+
+Run `cargo run --example quickstart` for a loopback demonstration of nested MOTD text and response caching. Run `cargo test --lib core::dns::tests` for the local SRV and TCP scenarios.
+
+In the loopback fixture an outer frame length one byte too large produced a timeout on 3.0.0 and now produces `ProtocolError::InvalidResponse`. The cause of the separate server-specific timeout in [#2](https://github.com/NameOfShadow/rust-mc-status/issues/2) remains unknown.
+
+---
+
 ## [3.0.0] - 2026-07-01
 
 ### Breaking Changes
 
 - **`McClient::new()` removed** — `McClient::builder().build()` is now the
-  only constructor. `with_*` chaining methods (`with_timeout`, `with_max_parallel`,
-  `with_cache_size`, `with_proxy`, etc.) are removed — configure everything
+  only constructor. Configure the former `with_timeout` and `with_max_parallel` options
   through `McClientBuilder`.
 
 - **Cache methods are now asynchronous** — `clear_caches()`,
@@ -30,8 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`McClient::ping()` / `ping_java()` / `ping_bedrock()` replaced by builder
   API** — Use `client.java("...")` and `client.bedrock("...")` which return
-  builders implementing `IntoFuture`. Existing `.await` calls continue to
-  compile; `.timeout()` chaining is now available per-request.
+  builders implementing `IntoFuture`. Use `.await` after the new method name.
+  Import `StatusExt` for common accessors such as `display_players()`.
 
 - **`ServerEdition` enum no longer required for typed pings** —
   `client.ping(address, ServerEdition::Java)` → `client.java(address)`.
@@ -60,24 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Old patterns like `McError::Timeout`, `McError::DnsError`,
   `McError::InvalidResponse` must be updated to the new hierarchy.
 
-- **`PingProtocol` trait signature changed** — Now returns `PingResult`
-  instead of `(ServerData, f64)`. Proxy config is passed by reference
-  `Option<&ProxyConfig>` — no cloning per call.
-
-- **Protocol implementations are now unit structs** — `JavaModernProtocol`
-  and `BedrockProtocol` are zero-size `Copy` types and no longer hold
-  proxy configuration internally.
-
-- **`ping_java_inner` / `ping_bedrock_inner` are `pub(crate)`** — Were never
-  part of the public API; now explicitly crate-private.
-
-- **`read_var_int` error type changed** — Returns `Result<i32, McError>`
-  instead of `Result<i32, String>`. Only relevant if calling this directly.
-
-- **Middleware moved to optional `tower` feature** — No built-in middleware
-  in the default build. Enable with `features = ["tower"]`. Without this
-  feature the library pulls in no tower, async-trait, or pin-project
-  dependency.
+- **Exhaustive matches and struct literals** — Handle the reserved
+  `ServerData::Legacy` and `ServerData::Query` variants when matching
+  `ServerData`. Add `cached` and `meta` when constructing `ServerStatus`,
+  and `response_entries` when constructing `CacheStats`.
 
 ---
 
@@ -131,8 +135,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Proxy support *(feature = "proxy")*
 
 - **`ProxyConfig::socks5(addr)`** — Anonymous SOCKS5 proxy (Java/TCP only).
-- **`ProxyConfig::socks5_with_udp(addr)`** — SOCKS5 with UDP ASSOCIATE support
-  (usable for Bedrock Edition).
+- **`ProxyConfig::socks5_with_udp(addr)`** — Declared UDP capability only. **Avoid this configuration for Bedrock on 3.0.0** due to direct UDP fallback.
 - **`ProxyConfig::http(addr)`** — HTTP CONNECT proxy (Squid, Nginx, HAProxy,
   corporate firewalls). TCP-only. Implemented without extra dependencies —
   plain TCP + `CONNECT` handshake.
@@ -382,6 +385,9 @@ dashmap     = "..."   # replaced by tokio::sync::RwLock<LruCache>
 
 ### Migration Guide (2.x → 3.0.0)
 
+The same client migration applies to 3.0.1. To keep the 2.x `ServerStatus` return type, use
+`client.server(address, edition).await?`. Typed Java and Bedrock wrappers expose the underlying status by reference through `.raw()`. Import `rust_mc_status::StatusExt` for shared methods. DNS and SRV are cleared together. Clear the optional response cache separately with `client.clear_response_cache().await`.
+
 **Client construction:**
 ```rust
 // Before (2.x)
@@ -422,19 +428,19 @@ let port: Option<u16> = bedrock.port_ipv4;
 **Typed ping methods:**
 ```rust
 // Before (2.x)
-let status = client.ping("mc.hypixel.net", ServerEdition::Java).await?;
+let status = client.ping("127.0.0.1:25565", ServerEdition::Java).await?;
 if let Some((online, max)) = status.players() { println!("{}/{}", online, max); }
 
 // After (3.0.0)
-let status = client.java("mc.hypixel.net").await?;
-println!("{}", status.display_players()); // "21000/200000"
+let status = client.java("127.0.0.1:25565").await?;
+println!("{}", status.display_players());
 println!("{}", status.motd_clean());      // MOTD without §-codes
 println!("{}", status.is_cached());       // false on first call
 ```
 
 **Per-request timeout:**
 ```rust
-let status = client.java("mc.hypixel.net")
+let status = client.java("127.0.0.1:25565")
     .timeout(Duration::from_secs(3))
     .await?;
 ```
@@ -450,17 +456,19 @@ client.server(address, edition).is_online().await;
 ```rust
 // Before (2.x)
 match err {
-    McError::Timeout => { ... }
-    McError::DnsError(msg) => { ... }
-    McError::InvalidResponse(msg) => { ... }
+    McError::Timeout => eprintln!("timeout"),
+    McError::DnsError(msg) => eprintln!("DNS: {msg}"),
+    McError::InvalidResponse(msg) => eprintln!("invalid response: {msg}"),
+    other => eprintln!("{other}"),
 }
 
 // After (3.0.0)
 use rust_mc_status::error::{NetworkError, ProtocolError};
 match err {
-    McError::Network(NetworkError::Timeout)              => { ... }
-    McError::Network(NetworkError::Dns(msg))             => { ... }
-    McError::Protocol(ProtocolError::InvalidResponse(m)) => { ... }
+    McError::Network(NetworkError::Timeout) => eprintln!("timeout"),
+    McError::Network(NetworkError::Dns(msg)) => eprintln!("DNS: {msg}"),
+    McError::Protocol(ProtocolError::InvalidResponse(msg)) => eprintln!("invalid response: {msg}"),
+    other => eprintln!("{other}"),
 }
 ```
 
@@ -470,8 +478,8 @@ let client = McClient::builder()
     .response_cache(Duration::from_secs(30), 256)
     .build();
 
-let s = client.java("mc.hypixel.net").await?; // live ping
-let s = client.java("mc.hypixel.net").await?; // instant, cached
+let s = client.java("127.0.0.1:25565").await?; // live ping
+let s = client.java("127.0.0.1:25565").await?; // instant, cached
 assert!(s.is_cached());
 ```
 
@@ -491,7 +499,7 @@ let client = McClient::builder()
 
 **One-liner facade:**
 ```rust
-let status = rust_mc_status::ping_java("mc.hypixel.net").await?;
+let status = rust_mc_status::ping_java("127.0.0.1:25565").await?;
 println!("{}", status);
 ```
 
@@ -523,7 +531,7 @@ for player in java.players.sample.iter().flatten() {
     println!("{}", player.name);
 }
 // Construction in tests
-use smallvec::smallvec;
+use smallvec::{smallvec, SmallVec};
 let sample: SmallVec<[JavaPlayer; 12]> = smallvec![
     JavaPlayer { name: "Player1".into(), id: "uuid".into() },
 ];
@@ -577,16 +585,7 @@ caching, serde serialization, and favicon handling.
 
 ---
 
-## [Unreleased]
-
-### Planned
-- `java_legacy.rs` — pre-1.7 Java ping (`0xFE 0x01`) — v3.1.0.
-- `query.rs` — UDP Query API (GameSpy4) — v3.2.0.
-- `ping_many_ordered()` — results in input order — v3.x.
-- Full RakNet handshake for Bedrock servers.
-- RCON client support.
-- Auto-detection of server edition.
-- CLI tool.
+For future plans see the [roadmap](ROADMAP.md).
 
 ---
 

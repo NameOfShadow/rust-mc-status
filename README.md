@@ -29,23 +29,23 @@
 
 ---
 
-## 🎉 v3.0.0 — Released 2026-07-01
+## Try 3.0.1 locally (unreleased)
 
-A major rewrite focused on ergonomics, performance, and extensibility. **Breaking changes** from 2.x — see the [Migration Guide](CHANGELOG.md#migration-guide-2x--300).
+From this checkout, run one command. The demo starts its own Java status fixture on loopback, reconstructs a compound MOTD, then shuts down the listener before querying the same address again.
 
-**Headline changes:**
+```sh
+cargo run --quiet --example quickstart
+```
 
-- **Builder API** — `McClient::builder().timeout(...).response_cache(...).build()` replaces ad-hoc `with_*` chaining.
-- **Per-request fluent pings** — `client.java("addr").timeout(Duration::from_secs(3)).await?`.
-- **Response cache with in-flight deduplication** — repeated pings to the same server collapse into one network request; cache hits return in ~0 ms.
-- **Two-level error hierarchy** — `McError::Network(NetworkError::Timeout)` etc. for fine-grained matching and retry policy.
-- **Proxy support** *(feature = "proxy")* — SOCKS5 (Java TCP) and HTTP CONNECT, with auth.
-- **Tower integration** *(feature = "tower")* — `McService` + `McRetryPolicy` plug into the Tower middleware ecosystem.
-- **Layer-based source tree** — `client/`, `core/`, `models/`, `protocol/`, `proxy/`, `status/` for cleaner navigation.
+```text
+Hello Rust | 3/8 players | 2 calls, 1 TCP connection
+```
 
-Full release notes and the migration guide are in [CHANGELOG.md](CHANGELOG.md).
+The second call uses the response cache. A cache hit reports zero latency, so use `is_cached()` to exclude it from network timing.
 
----
+**Integrate with a bot or dashboard.** Run `cargo run --quiet --example status_json -- 127.0.0.1:25565` with your Java server address. Read one JSON object from stdout on success. On failure the process exits nonzero and writes to stderr. For a long-running service, reuse an `McClient` and enable Tower if you need retry or rate-limit middleware.
+
+**Migrating from 2.x?** Replace `McClient::new().with_timeout(d)` with `McClient::builder().timeout(d).build()`. Change `client.ping(addr, edition).await?` to `client.server(addr, edition).await?` to keep the same result type. Match `McError::Network(NetworkError::Timeout)` for timeouts. See the [migration guide](CHANGELOG.md#migration-guide-2x--300) and [3.0.1 notes](CHANGELOG.md#301-unreleased).
 
 ## Features
 
@@ -338,13 +338,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Example | Description |
 |---|---|
+| `quickstart` | Local Java fixture and response cache |
+| `status_json` | Single JSON record for a supplied Java address |
 | `basic_usage` | Core API: facade, typed status, per-request timeout, serialisation |
 | `advanced_usage` | Batch queries, plugins, mods, favicon saving |
 | `cache_management` | LRU cache stats, warm/cold timing, `clear_caches()` |
 | `tower_usage` | Tower middleware: rate limiting, retries, buffer, custom Layer |
 | `proxy_usage` | SOCKS5, HTTP CONNECT (`--features proxy`) |
 
-The files in `examples/` include public addresses. Replace them with your own endpoints before running. To check compilation without pinging servers, use the following commands.
+Some older examples include public addresses. Replace them with your own endpoints before running. To check compilation without pinging servers, use the following commands.
 
 ```bash
 cargo check --examples
@@ -440,4 +442,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## Version
 
-Current version: **3.0.0** (released 2026-07-01) — see [CHANGELOG.md](CHANGELOG.md) for full history and migration guide.
+Latest published version **3.0.0** (released 2026-07-01) — see [CHANGELOG.md](CHANGELOG.md) for full history and migration guide.

@@ -18,7 +18,8 @@ The earlier changelog reserved Java legacy for 3.1 and Query for 3.2. NetherNet 
 ## 3.0.1 — Reliability patch
 
 - [x] Fix compound MOTD loss in [issue #2](https://github.com/NameOfShadow/rust-mc-status/issues/2): nested Java MOTD components, arrays and empty root text with extra. Retain raw JSON and add local component fixtures.
-- [ ] Reproduce the separate false timeout reported in #2. The local slow-frame and cache cases do not establish its cause.
+- [x] Compare 3.0.0 with 3.0.1 on a local SRV and TCP fixture. Both accept a valid response without EOF and time out on silence. An inflated frame length causes a timeout on 3.0.0 and a protocol error on 3.0.1.
+- [ ] Identify the cause of the specific #2 timeout. Needed from the reporter: minimal caller code with settings and elapsed time, SRV and A/AAAA results and selected destination, plus a redacted trace showing whether TCP connected and which status bytes arrived. Compare with a successful client on the same network.
 - [x] Guarantee in-flight cache cleanup on invalid address, DNS error, timeout, cancellation and all other exit paths; waiting callers must not hang. Preserve typed network errors and respect individual request deadlines.
 - [x] Stop silently bypassing an opted-in SOCKS5 UDP proxy for Bedrock. Until traffic is actually routed via UDP ASSOCIATE, return explicit unsupported error; never fall back to a direct connection without explicit consent.
 - [x] Enforce one overall operation deadline, strict Java frame/VarInt bounds, bounded reads and correct packet boundaries; test fragmented, slow, truncated and malformed responses locally.
@@ -57,6 +58,8 @@ Sources: [Mojang protocol guide](https://github.com/Mojang/bedrock-protocol-docs
 - [ ] Add a small, runnable Axum/Tower example and a Prometheus / explicit allow-listed server monitoring example, rather than a new dashboard or hosted status service.
 
 ## Product and distribution experiment
+
+**3.0.1 demo draft, 10 seconds after compilation.** Start with the terminal command `cargo run --quiet --example quickstart`. Show the reconstructed MOTD and the two calls sharing one TCP connection. End with `status_json` for bot and dashboard developers and the 2.x migration link. Track reported successful integrations separately from downloads. The connection count describes this fixture only.
 
 Baseline, 2026-12-30: 10 GitHub stars; 2 forks; open issue #2 and PR #1; 4,887 crates.io download events lifetime, 616 recent (~90 days). These are not unique users. Independent downstream integrations not verified yet.
 
