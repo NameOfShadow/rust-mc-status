@@ -28,15 +28,13 @@
 //! Java ping and UDP Query API respectively.  They are present in
 //! [`ServerData`] but currently serialised with `#[serde(skip)]`.
 
+pub mod bedrock;
 pub mod common;
 pub mod java;
-pub mod bedrock;
 
-pub use common::{
-    PingResult,
-    ServerStatus, ServerData, ServerInfo, ServerEdition,
-    DnsInfo, CacheStats,
-    LegacyData, QueryData,
-};
-pub use java::{JavaStatus, JavaVersion, JavaPlayers, JavaPlayer, JavaPlugin, JavaMod};
 pub use bedrock::BedrockStatus;
+pub use common::{
+    CacheStats, DnsInfo, LegacyData, PingResult, QueryData, ServerData, ServerEdition, ServerInfo,
+    ServerStatus,
+};
+pub use java::{JavaMod, JavaPlayer, JavaPlayers, JavaPlugin, JavaStatus, JavaVersion};

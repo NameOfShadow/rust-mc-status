@@ -44,11 +44,11 @@
 //! }
 //! ```
 
-pub mod java_modern;
 pub mod bedrock;
+pub mod java_modern;
 
-pub use java_modern::JavaModernProtocol;
 pub use bedrock::BedrockProtocol;
+pub use java_modern::JavaModernProtocol;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -63,7 +63,7 @@ use crate::proxy::ProxyConfig;
 /// A server address after DNS/SRV resolution, passed into [`PingProtocol::ping`].
 pub struct ResolvedTarget {
     /// Resolved socket address (IP + port).
-    pub addr:     SocketAddr,
+    pub addr: SocketAddr,
     /// Original hostname provided by the caller (used in handshake packets).
     pub hostname: String,
     /// DNS metadata to embed in [`ServerStatus`](crate::models::ServerStatus).
@@ -92,8 +92,8 @@ pub trait PingProtocol: Send + Sync {
     /// is disabled — implementors should fall back to a direct connection.
     fn ping(
         &self,
-        target:  &ResolvedTarget,
+        target: &ResolvedTarget,
         timeout: Duration,
-        proxy:   Option<&ProxyConfig>,
+        proxy: Option<&ProxyConfig>,
     ) -> impl Future<Output = Result<PingResult, McError>> + Send;
 }

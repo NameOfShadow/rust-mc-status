@@ -41,7 +41,7 @@ pub fn parse(addr: &str, default_port: u16) -> Result<(&str, u16, bool), McError
         let end = rest
             .find(']')
             .ok_or_else(|| McError::invalid_address("missing ']' in IPv6 address"))?;
-        let host  = &rest[..end];
+        let host = &rest[..end];
         let after = &rest[end + 1..];
         if let Some(p) = after.strip_prefix(':') {
             let port = p

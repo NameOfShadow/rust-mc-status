@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::{BedrockStatus, JavaStatus};
 use crate::error::McError;
-use super::{JavaStatus, BedrockStatus};
 
 // ─── PingResult ───────────────────────────────────────────────────────────────
 
@@ -70,7 +70,11 @@ impl PingResult {
     /// Use this for all current protocols — Java Modern and Bedrock expose
     /// everything through typed [`ServerData`] variants.
     pub fn new(data: ServerData, latency: f64) -> Self {
-        Self { data, latency, meta: HashMap::new() }
+        Self {
+            data,
+            latency,
+            meta: HashMap::new(),
+        }
     }
 
     /// Create a `PingResult` with protocol-specific metadata.
@@ -78,11 +82,15 @@ impl PingResult {
     /// Use this when a new protocol exposes fields that don't yet have a
     /// typed [`ServerData`] variant.
     pub fn with_meta(
-        data:    ServerData,
+        data: ServerData,
         latency: f64,
-        meta:    impl Into<HashMap<String, String>>,
+        meta: impl Into<HashMap<String, String>>,
     ) -> Self {
-        Self { data, latency, meta: meta.into() }
+        Self {
+            data,
+            latency,
+            meta: meta.into(),
+        }
     }
 }
 
@@ -194,16 +202,19 @@ impl ServerData {
     /// Returns `(online_players, max_players)` for any implemented variant.
     pub fn players(&self) -> Option<(i64, i64)> {
         match self {
-            ServerData::Java(j)    => Some((j.players.online, j.players.max)),
+            ServerData::Java(j) => Some((j.players.online, j.players.max)),
             ServerData::Bedrock(b) => Some((b.online_players as i64, b.max_players as i64)),
-            ServerData::Legacy(l)  => Some((l.online_players as i64, l.max_players as i64)),
-            ServerData::Query(q)   => Some((q.online_players as i64, q.max_players as i64)),
+            ServerData::Legacy(l) => Some((l.online_players as i64, l.max_players as i64)),
+            ServerData::Query(q) => Some((q.online_players as i64, q.max_players as i64)),
         }
     }
 
     /// Returns `true` for any Java Edition variant (Modern, Legacy, Query).
     pub fn is_java(&self) -> bool {
-        matches!(self, ServerData::Java(_) | ServerData::Legacy(_) | ServerData::Query(_))
+        matches!(
+            self,
+            ServerData::Java(_) | ServerData::Legacy(_) | ServerData::Query(_)
+        )
     }
 
     /// Returns `true` for the Bedrock Edition variant.
@@ -314,9 +325,9 @@ impl std::str::FromStr for ServerEdition {
     type Err = McError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
-            "java"    => Ok(ServerEdition::Java),
+            "java" => Ok(ServerEdition::Java),
             "bedrock" => Ok(ServerEdition::Bedrock),
-            _         => Err(McError::invalid_edition(s.to_string())),
+            _ => Err(McError::invalid_edition(s.to_string())),
         }
     }
 }

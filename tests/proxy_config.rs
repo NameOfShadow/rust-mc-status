@@ -6,10 +6,10 @@
 
 #[cfg(feature = "proxy")]
 mod proxy {
-    use rust_mc_status::proxy::{ProxyConfig, ProxyKind, UdpSupport};
-    use rust_mc_status::proxy::socks5::ProxyAddr;
     use rust_mc_status::McError;
     use rust_mc_status::error::ConfigError;
+    use rust_mc_status::proxy::socks5::ProxyAddr;
+    use rust_mc_status::proxy::{ProxyConfig, ProxyKind, UdpSupport};
 
     // ─── ProxyAddr::parse ─────────────────────────────────────────────────────
 
@@ -122,8 +122,11 @@ mod proxy {
     fn http_udp_support_is_no() {
         // HTTP CONNECT is TCP-only — UDP must never be enabled
         let cfg = ProxyConfig::http("squid.example.com:3128");
-        assert_eq!(cfg.udp_support(), UdpSupport::No,
-            "HTTP CONNECT proxies cannot support UDP");
+        assert_eq!(
+            cfg.udp_support(),
+            UdpSupport::No,
+            "HTTP CONNECT proxies cannot support UDP"
+        );
     }
 
     #[test]
@@ -143,8 +146,7 @@ mod proxy {
 
     #[test]
     fn socks5_with_auth_stores_credentials() {
-        let cfg = ProxyConfig::socks5("127.0.0.1:1080")
-            .with_auth("alice", "s3cr3t");
+        let cfg = ProxyConfig::socks5("127.0.0.1:1080").with_auth("alice", "s3cr3t");
         let auth = cfg.auth().expect("auth should be present");
         assert_eq!(auth.username, "alice");
         assert_eq!(auth.password, "s3cr3t");
@@ -152,8 +154,7 @@ mod proxy {
 
     #[test]
     fn http_with_auth_stores_credentials() {
-        let cfg = ProxyConfig::http("proxy:3128")
-            .with_auth("bob", "hunter2");
+        let cfg = ProxyConfig::http("proxy:3128").with_auth("bob", "hunter2");
         let auth = cfg.auth().expect("auth should be present");
         assert_eq!(auth.username, "bob");
         assert_eq!(auth.password, "hunter2");
@@ -161,27 +162,28 @@ mod proxy {
 
     #[test]
     fn with_auth_does_not_change_kind() {
-        let cfg = ProxyConfig::socks5("127.0.0.1:1080")
-            .with_auth("user", "pass");
+        let cfg = ProxyConfig::socks5("127.0.0.1:1080").with_auth("user", "pass");
         assert_eq!(cfg.kind(), ProxyKind::Socks5);
     }
 
     #[test]
     fn with_auth_does_not_change_udp_support() {
-        let cfg = ProxyConfig::socks5_with_udp("127.0.0.1:1080")
-            .with_auth("user", "pass");
+        let cfg = ProxyConfig::socks5_with_udp("127.0.0.1:1080").with_auth("user", "pass");
         assert_eq!(cfg.udp_support(), UdpSupport::Yes);
     }
 
     #[test]
     fn auth_password_hidden_in_debug_output() {
-        let cfg = ProxyConfig::socks5("127.0.0.1:1080")
-            .with_auth("alice", "supersecret");
+        let cfg = ProxyConfig::socks5("127.0.0.1:1080").with_auth("alice", "supersecret");
         let debug = format!("{:?}", cfg.auth().unwrap());
-        assert!(!debug.contains("supersecret"),
-            "password must not appear in Debug output: {debug}");
-        assert!(debug.contains("***"),
-            "password should be masked as ***: {debug}");
+        assert!(
+            !debug.contains("supersecret"),
+            "password must not appear in Debug output: {debug}"
+        );
+        assert!(
+            debug.contains("***"),
+            "password should be masked as ***: {debug}"
+        );
     }
 
     // ─── ProxyKind distinctness ───────────────────────────────────────────────
@@ -225,9 +227,18 @@ mod proxy {
                 .timeout(std::time::Duration::from_millis(100))
                 .proxy(proxy)
                 .build();
-            let err = client.bedrock(sink.local_addr().unwrap().to_string()).await.unwrap_err();
-            assert_eq!(sink.try_recv(&mut [0; 64]).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
-            assert!(matches!(err, McError::Proxy(ProxyError::UdpUnsupported(_))), "{err:?}");
+            let err = client
+                .bedrock(sink.local_addr().unwrap().to_string())
+                .await
+                .unwrap_err();
+            assert_eq!(
+                sink.try_recv(&mut [0; 64]).unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+            assert!(
+                matches!(err, McError::Proxy(ProxyError::UdpUnsupported(_))),
+                "{err:?}"
+            );
         }
     }
 

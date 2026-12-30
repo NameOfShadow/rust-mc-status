@@ -33,7 +33,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     ];
 
-    println!("Requesting status for {} servers in parallel...\n", servers.len());
+    println!(
+        "Requesting status for {} servers in parallel...\n",
+        servers.len()
+    );
     let results = client.ping_many(&servers).await;
 
     for (server, result) in results {
@@ -64,12 +67,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match &status.data {
                     rust_mc_status::ServerData::Java(java_status) => {
                         println!("Java Edition Server:");
-                        println!("  Version: {} (protocol: {})", 
-                            java_status.version.name, 
-                            java_status.version.protocol);
-                        println!("  Players: {}/{}", 
-                            java_status.players.online, 
-                            java_status.players.max);
+                        println!(
+                            "  Version: {} (protocol: {})",
+                            java_status.version.name, java_status.version.protocol
+                        );
+                        println!(
+                            "  Players: {}/{}",
+                            java_status.players.online, java_status.players.max
+                        );
                         println!("  Description: {}", java_status.description);
 
                         // Show player sample if available
@@ -109,11 +114,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         .map(|v| format!(" v{}", v))
                                         .unwrap_or_default();
                                     println!("    - {}{}", plugin.name, version_info);
-                            }
+                                }
                                 if plugins.len() > 10 {
                                     println!("    ... and {} more plugins", plugins.len() - 10);
+                                }
                             }
-                        }
                         }
 
                         // Mods
@@ -127,7 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         .map(|v| format!(" v{}", v))
                                         .unwrap_or_default();
                                     println!("    - {}{}", mod_.modid, version_info);
-                            }
+                                }
                                 if mods.len() > 10 {
                                     println!("    ... and {} more mods", mods.len() - 10);
                                 }
@@ -136,27 +141,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                         // Save favicon if available
                         if java_status.favicon.is_some() {
-                            let filename = format!("{}_icon.png", 
-                                server.address.replace(":", "_"));
+                            let filename = format!("{}_icon.png", server.address.replace(":", "_"));
                             match java_status.save_favicon(&filename) {
                                 Ok(()) => {
                                     println!("  Favicon saved to: {}", filename);
                                 }
                                 Err(e) => {
                                     println!("  Failed to save favicon: {}", e);
+                                }
                             }
-                        }
                         }
                     }
                     rust_mc_status::ServerData::Bedrock(bedrock_status) => {
                         println!("Bedrock Edition Server:");
                         println!("  Edition: {}", bedrock_status.edition);
-                        println!("  Version: {} (protocol: {})", 
-                            bedrock_status.version, 
-                            bedrock_status.protocol_version);
-                        println!("  Players: {}/{}", 
-                            bedrock_status.online_players, 
-                            bedrock_status.max_players);
+                        println!(
+                            "  Version: {} (protocol: {})",
+                            bedrock_status.version, bedrock_status.protocol_version
+                        );
+                        println!(
+                            "  Players: {}/{}",
+                            bedrock_status.online_players, bedrock_status.max_players
+                        );
                         println!("  MOTD: {}", bedrock_status.motd);
                         if !bedrock_status.motd2.is_empty() {
                             println!("  MOTD2: {}", bedrock_status.motd2);
@@ -171,13 +177,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             println!("  Server software: {}", software);
                         }
 
-                        println!("  Game mode: {} ({})", 
-                            bedrock_status.game_mode, 
-                            bedrock_status.game_mode_numeric);
+                        println!(
+                            "  Game mode: {} ({})",
+                            bedrock_status.game_mode, bedrock_status.game_mode_numeric
+                        );
                         println!("  Server UID: {}", bedrock_status.server_uid);
-                        println!("  Ports: IPv4={:?}, IPv6={:?}",
-                            bedrock_status.port_ipv4,
-                            bedrock_status.port_ipv6);
+                        println!(
+                            "  Ports: IPv4={:?}, IPv6={:?}",
+                            bedrock_status.port_ipv4, bedrock_status.port_ipv6
+                        );
                     }
                     rust_mc_status::ServerData::Legacy(_) => {
                         println!("Legacy Server (pre-1.7 protocol)");

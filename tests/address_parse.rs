@@ -4,8 +4,7 @@ use rust_mc_status::McError;
 use rust_mc_status::error::ConfigError;
 
 fn parse(addr: &str, default: u16) -> Result<(String, u16, bool), McError> {
-    rust_mc_status::core::address::parse(addr, default)
-        .map(|(h, p, e)| (h.to_string(), p, e))
+    rust_mc_status::core::address::parse(addr, default).map(|(h, p, e)| (h.to_string(), p, e))
 }
 fn ok(addr: &str, default: u16) -> (String, u16, bool) {
     parse(addr, default).unwrap_or_else(|e| panic!("expected Ok for {addr:?}, got {e}"))

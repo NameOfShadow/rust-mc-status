@@ -30,14 +30,14 @@ use std::time::{Duration, SystemTime};
 use tokio::net::UdpSocket;
 use tokio::time::timeout;
 
+use super::{PingProtocol, ResolvedTarget};
+use crate::core::time::{elapsed_ms, start_timer};
 use crate::error::McError;
 use crate::models::{BedrockStatus, PingResult, ServerData};
 use crate::proxy::ProxyConfig;
-use super::{PingProtocol, ResolvedTarget};
-use crate::core::time::{start_timer, elapsed_ms};
 
-const READ_BUFFER_SIZE:          usize = 4096;
-const BEDROCK_PING_PACKET_SIZE:  usize = 35;
+const READ_BUFFER_SIZE: usize = 4096;
+const BEDROCK_PING_PACKET_SIZE: usize = 35;
 const BEDROCK_MIN_RESPONSE_SIZE: usize = 35;
 
 // ─── Protocol impl ────────────────────────────────────────────────────────────
@@ -49,22 +49,27 @@ const BEDROCK_MIN_RESPONSE_SIZE: usize = 35;
 pub struct BedrockProtocol;
 
 impl PingProtocol for BedrockProtocol {
-    fn name(&self) -> &'static str { "bedrock" }
+    fn name(&self) -> &'static str {
+        "bedrock"
+    }
 
     async fn ping(
         &self,
-        target:  &ResolvedTarget,
-        tout:    Duration,
-        proxy:   Option<&ProxyConfig>,
+        target: &ResolvedTarget,
+        tout: Duration,
+        proxy: Option<&ProxyConfig>,
     ) -> Result<PingResult, McError> {
         if let Some(cfg) = proxy {
             #[cfg(feature = "proxy")]
             return Err(McError::proxy_udp_unsupported(cfg.addr().to_string()));
             #[cfg(not(feature = "proxy"))]
-            return Err(McError::invalid_response(format!("UDP proxy unsupported: {}",cfg.addr())));
+            return Err(McError::invalid_response(format!(
+                "UDP proxy unsupported: {}",
+                cfg.addr()
+            )));
         }
 
-        let start  = start_timer();
+        let start = start_timer();
         let socket = UdpSocket::bind("0.0.0.0:0").await.map_err(McError::Io)?;
 
         timeout(tout, socket.send_to(&build_ping(), target.addr))
@@ -83,10 +88,13 @@ impl PingProtocol for BedrockProtocol {
         }
 
         let latency = elapsed_ms(start);
-        let pong    = String::from_utf8(buf[BEDROCK_PING_PACKET_SIZE..len].to_vec())
+        let pong = String::from_utf8(buf[BEDROCK_PING_PACKET_SIZE..len].to_vec())
             .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
 
-        Ok(PingResult::new(ServerData::Bedrock(BedrockStatus::parse(&pong)?), latency))
+        Ok(PingResult::new(
+            ServerData::Bedrock(BedrockStatus::parse(&pong)?),
+            latency,
+        ))
     }
 }
 
@@ -101,8 +109,8 @@ fn build_ping() -> Vec<u8> {
         .as_millis() as u64;
     p.extend_from_slice(&ts.to_be_bytes());
     p.extend_from_slice(&[
-        0x00, 0xFF, 0xFF, 0x00, 0xFE, 0xFE, 0xFE, 0xFE,
-        0xFD, 0xFD, 0xFD, 0xFD, 0x12, 0x34, 0x56, 0x78,
+        0x00, 0xFF, 0xFF, 0x00, 0xFE, 0xFE, 0xFE, 0xFE, 0xFD, 0xFD, 0xFD, 0xFD, 0x12, 0x34, 0x56,
+        0x78,
     ]);
     p.extend_from_slice(&[0u8; 8]);
     p

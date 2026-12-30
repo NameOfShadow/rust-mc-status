@@ -35,8 +35,8 @@
 //! Bedrock pings return `ProxyError::UdpUnsupported` for every proxy.
 //! UDP ASSOCIATE is not implemented. No direct UDP fallback is attempted.
 
-pub mod socks5;
 #[cfg(feature = "proxy")]
 pub mod http;
+pub mod socks5;
 
-pub use socks5::{ProxyConfig, ProxyAuth, ProxyAddr, ProxyKind, UdpSupport};
+pub use socks5::{ProxyAddr, ProxyAuth, ProxyConfig, ProxyKind, UdpSupport};

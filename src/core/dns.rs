@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use hickory_resolver::{
+    Resolver,
     config::{ResolverConfig, ResolverOpts},
     net::runtime::TokioRuntimeProvider,
-    Resolver,
 };
 use lru::LruCache;
 use tokio::sync::{OnceCell, RwLock};
@@ -28,9 +28,9 @@ use crate::error::McError;
 use crate::models::DnsInfo;
 
 /// DNS cache TTL — entries older than this are treated as expired on next access.
-const DNS_CACHE_TTL: Duration    = Duration::from_secs(300);
+const DNS_CACHE_TTL: Duration = Duration::from_secs(300);
 /// Default LRU capacity for both DNS and SRV caches.
-const DEFAULT_CACHE_SIZE: usize  = 1024;
+const DEFAULT_CACHE_SIZE: usize = 1024;
 
 /// Process-global `hickory` resolver.  Initialised once on first use.
 static RESOLVER: OnceCell<Arc<Resolver<TokioRuntimeProvider>>> = OnceCell::const_new();
@@ -40,7 +40,7 @@ async fn global_resolver() -> Arc<Resolver<TokioRuntimeProvider>> {
         .get_or_init(|| async {
             let mut opts = ResolverOpts::default();
             // Keep positive results cached for at least 60 s regardless of TTL.
-            opts.cache_size       = 1000;
+            opts.cache_size = 1000;
             opts.positive_min_ttl = Some(Duration::from_secs(60));
             // Suppress NXDOMAIN flooding by caching negative results for 10 s.
             opts.negative_min_ttl = Some(Duration::from_secs(10));
@@ -100,10 +100,14 @@ impl DnsResolver {
     }
 
     /// Number of entries currently in the DNS cache (including expired ones).
-    pub async fn dns_len(&self) -> usize { self.dns_cache.read().await.len() }
+    pub async fn dns_len(&self) -> usize {
+        self.dns_cache.read().await.len()
+    }
 
     /// Number of entries currently in the SRV cache (including expired ones).
-    pub async fn srv_len(&self) -> usize { self.srv_cache.read().await.len() }
+    pub async fn srv_len(&self) -> usize {
+        self.srv_cache.read().await.len()
+    }
 
     /// Look up the `_minecraft._tcp.<host>` SRV record.
     ///
@@ -112,24 +116,20 @@ impl DnsResolver {
     /// back to a plain A/AAAA lookup.
     ///
     /// Results are cached for [`DNS_CACHE_TTL`] (5 minutes).
-    pub async fn lookup_srv(
-        &self,
-        host: &str,
-        tout: Duration,
-    ) -> Option<(String, u16)> {
+    pub async fn lookup_srv(&self, host: &str, tout: Duration) -> Option<(String, u16)> {
         // Fast path — check SRV cache before going to the network
         {
             let cache = self.srv_cache.read().await;
             if let Some(((h, p), ts)) = cache.peek(host)
-                && ts.elapsed().unwrap_or(Duration::MAX) < DNS_CACHE_TTL {
-                    return Some((h.clone(), *p));
-                }
+                && ts.elapsed().unwrap_or(Duration::MAX) < DNS_CACHE_TTL
+            {
+                return Some((h.clone(), *p));
+            }
         }
 
-        let name     = format!("_minecraft._tcp.{}", host);
+        let name = format!("_minecraft._tcp.{}", host);
         let resolver = global_resolver().await;
-        let res      = timeout(tout, resolver.srv_lookup(&name))
-            .await.ok()?.ok()?;
+        let res = timeout(tout, resolver.srv_lookup(&name)).await.ok()?.ok()?;
 
         let record = res.answers().iter().find_map(|r| {
             if let hickory_resolver::proto::rr::RData::SRV(s) = &r.data {
@@ -162,20 +162,17 @@ impl DnsResolver {
     ///
     /// Returns [`McError::Network(Dns)`](crate::error::NetworkError::Dns) on
     /// resolution failure or when no addresses are returned.
-    pub async fn resolve(
-        &self,
-        host: &str,
-        port: u16,
-    ) -> Result<(SocketAddr, DnsInfo), McError> {
+    pub async fn resolve(&self, host: &str, port: u16) -> Result<(SocketAddr, DnsInfo), McError> {
         let key = format!("{}:{}", host, port);
 
         // Fast path — check DNS cache
         {
             let cache = self.dns_cache.read().await;
             if let Some((addr, ts)) = cache.peek(&key)
-                && ts.elapsed().unwrap_or(Duration::MAX) < DNS_CACHE_TTL {
-                    return Ok((*addr, make_dns_info(&[*addr])));
-                }
+                && ts.elapsed().unwrap_or(Duration::MAX) < DNS_CACHE_TTL
+            {
+                return Ok((*addr, make_dns_info(&[*addr])));
+            }
         }
 
         // Slow path — blocking DNS resolution
@@ -189,8 +186,8 @@ impl DnsResolver {
 
         let addr = addrs
             .iter()
-            .find(|a| a.is_ipv4())          // prefer IPv4
-            .or_else(|| addrs.first())        // fall back to IPv6
+            .find(|a| a.is_ipv4()) // prefer IPv4
+            .or_else(|| addrs.first()) // fall back to IPv6
             .copied()
             .ok_or_else(|| McError::dns("no addresses resolved"))?;
 
@@ -206,13 +203,15 @@ impl DnsResolver {
 }
 
 impl Default for DnsResolver {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 fn make_dns_info(addrs: &[SocketAddr]) -> DnsInfo {
     DnsInfo {
         a_records: addrs.iter().map(|a| a.ip().to_string()).collect(),
-        cname:     None,
-        ttl:       DNS_CACHE_TTL.as_secs() as u32,
+        cname: None,
+        ttl: DNS_CACHE_TTL.as_secs() as u32,
     }
 }

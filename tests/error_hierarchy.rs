@@ -20,7 +20,10 @@ fn network_error_converts_to_mc_error() {
 #[test]
 fn protocol_error_converts_to_mc_error() {
     let e: McError = ProtocolError::InvalidResponse("bad".into()).into();
-    assert!(matches!(e, McError::Protocol(ProtocolError::InvalidResponse(_))));
+    assert!(matches!(
+        e,
+        McError::Protocol(ProtocolError::InvalidResponse(_))
+    ));
 }
 
 #[test]
@@ -60,7 +63,10 @@ fn connection_constructor() {
 #[test]
 fn invalid_response_constructor() {
     let e = McError::invalid_response("bad packet");
-    assert!(matches!(e, McError::Protocol(ProtocolError::InvalidResponse(_))));
+    assert!(matches!(
+        e,
+        McError::Protocol(ProtocolError::InvalidResponse(_))
+    ));
     assert!(e.to_string().contains("bad packet"));
 }
 
@@ -116,16 +122,31 @@ fn config_invalid_port_display_contains_value() {
 #[test]
 fn java_parses_case_insensitive() {
     use rust_mc_status::ServerEdition;
-    assert_eq!("java".parse::<ServerEdition>().unwrap(), ServerEdition::Java);
-    assert_eq!("JAVA".parse::<ServerEdition>().unwrap(), ServerEdition::Java);
-    assert_eq!("Java".parse::<ServerEdition>().unwrap(), ServerEdition::Java);
+    assert_eq!(
+        "java".parse::<ServerEdition>().unwrap(),
+        ServerEdition::Java
+    );
+    assert_eq!(
+        "JAVA".parse::<ServerEdition>().unwrap(),
+        ServerEdition::Java
+    );
+    assert_eq!(
+        "Java".parse::<ServerEdition>().unwrap(),
+        ServerEdition::Java
+    );
 }
 
 #[test]
 fn bedrock_parses_case_insensitive() {
     use rust_mc_status::ServerEdition;
-    assert_eq!("bedrock".parse::<ServerEdition>().unwrap(), ServerEdition::Bedrock);
-    assert_eq!("BEDROCK".parse::<ServerEdition>().unwrap(), ServerEdition::Bedrock);
+    assert_eq!(
+        "bedrock".parse::<ServerEdition>().unwrap(),
+        ServerEdition::Bedrock
+    );
+    assert_eq!(
+        "BEDROCK".parse::<ServerEdition>().unwrap(),
+        ServerEdition::Bedrock
+    );
 }
 
 #[test]

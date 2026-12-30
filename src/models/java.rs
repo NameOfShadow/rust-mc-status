@@ -13,7 +13,7 @@ use std::fmt;
 use std::fs::File;
 use std::io::Write;
 
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use smallvec::SmallVec;
@@ -92,7 +92,9 @@ impl JavaStatus {
     /// # Ok(()) }
     /// ```
     pub fn save_favicon(&self, filename: &str) -> Result<(), McError> {
-        let favicon = self.favicon.as_deref()
+        let favicon = self
+            .favicon
+            .as_deref()
             .ok_or_else(|| McError::invalid_response("No favicon available"))?;
         // Strip optional data-URI prefix ("data:image/png;base64,…")
         let b64 = favicon.split(',').next_back().unwrap_or(favicon);
@@ -118,13 +120,17 @@ impl JavaStatus {
             match value {
                 Value::String(text) => out.push_str(text),
                 Value::Array(parts) => {
-                    for part in parts { append(part, out); }
+                    for part in parts {
+                        append(part, out);
+                    }
                 }
                 Value::Object(obj) => {
                     if let Some(text) = obj.get("text").and_then(Value::as_str) {
                         out.push_str(text);
                     }
-                    if let Some(extra) = obj.get("extra") { append(extra, out); }
+                    if let Some(extra) = obj.get("extra") {
+                        append(extra, out);
+                    }
                 }
                 _ => {}
             }
@@ -139,12 +145,12 @@ impl JavaStatus {
             players: serde_json::from_value(v["players"].clone())
                 .map_err(|e| McError::from(crate::error::ProtocolError::Json(e)))?,
             description: desc,
-            favicon:  serde_json::from_value(v["favicon"].clone()).ok(),
-            map:      v["map"].as_str().map(str::to_string),
+            favicon: serde_json::from_value(v["favicon"].clone()).ok(),
+            map: v["map"].as_str().map(str::to_string),
             gamemode: v["gamemode"].as_str().map(str::to_string),
             software: v["software"].as_str().map(str::to_string),
-            plugins:  serde_json::from_value(v["plugins"].clone()).ok(),
-            mods:     serde_json::from_value(v["mods"].clone()).ok(),
+            plugins: serde_json::from_value(v["plugins"].clone()).ok(),
+            mods: serde_json::from_value(v["mods"].clone()).ok(),
             raw_data: v,
         })
     }
@@ -153,16 +159,16 @@ impl JavaStatus {
 impl fmt::Debug for JavaStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("JavaStatus")
-            .field("version",     &self.version)
-            .field("players",     &self.players)
+            .field("version", &self.version)
+            .field("players", &self.players)
             .field("description", &self.description)
-            .field("map",         &self.map)
-            .field("gamemode",    &self.gamemode)
-            .field("software",    &self.software)
-            .field("plugins",     &self.plugins.as_ref().map(|p| p.len()))
-            .field("mods",        &self.mods.as_ref().map(|m| m.len()))
-            .field("favicon",     &self.favicon.as_ref().map(|_| "[Favicon data]"))
-            .field("raw_data",    &"[Value]")
+            .field("map", &self.map)
+            .field("gamemode", &self.gamemode)
+            .field("software", &self.software)
+            .field("plugins", &self.plugins.as_ref().map(|p| p.len()))
+            .field("mods", &self.mods.as_ref().map(|m| m.len()))
+            .field("favicon", &self.favicon.as_ref().map(|_| "[Favicon data]"))
+            .field("raw_data", &"[Value]")
             .finish()
     }
 }

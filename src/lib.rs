@@ -117,8 +117,8 @@
 //! | [`service`] | [`McService`], [`McRetryPolicy`] *(feature = "tower")* |
 //! | [`core`] | Internal DNS resolver, response cache, address parser *(not stable API)* |
 
-pub mod core;
 pub mod client;
+pub mod core;
 pub mod error;
 pub mod models;
 pub mod protocol;
@@ -129,18 +129,20 @@ pub mod status;
 #[cfg_attr(docsrs, doc(cfg(feature = "tower")))]
 pub mod service;
 
-pub use client::{McClient, McClientBuilder, ping_java, ping_bedrock};
-pub use client::{JavaPingBuilder, BedrockPingBuilder, ServerPingBuilder};
-pub use error::{McError, NetworkError, ProtocolError, ConfigError};
+pub use client::{BedrockPingBuilder, JavaPingBuilder, ServerPingBuilder};
+pub use client::{McClient, McClientBuilder, ping_bedrock, ping_java};
 #[cfg(feature = "proxy")]
 #[cfg_attr(docsrs, doc(cfg(feature = "proxy")))]
 pub use error::ProxyError;
-pub use models::*;
+pub use error::{ConfigError, McError, NetworkError, ProtocolError};
 pub use models::CacheStats;
-pub use models::{PingResult, LegacyData, QueryData};
+pub use models::*;
+pub use models::{LegacyData, PingResult, QueryData};
 pub use proxy::{ProxyConfig, ProxyKind};
-pub use status::{JavaServerStatus, BedrockServerStatus, StatusExt, strip_formatting, truncate_str};
+pub use status::{
+    BedrockServerStatus, JavaServerStatus, StatusExt, strip_formatting, truncate_str,
+};
 
 #[cfg(feature = "tower")]
 #[cfg_attr(docsrs, doc(cfg(feature = "tower")))]
-pub use service::{McService, McRetryPolicy, PingRequestTower, PingResponseTower};
+pub use service::{McRetryPolicy, McService, PingRequestTower, PingResponseTower};

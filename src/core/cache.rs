@@ -28,9 +28,9 @@
 //! entry.  If the sender is dropped without broadcasting, subscribers receive
 //! `Err(RecvError::Closed)` and fall through to a direct ping.
 
+use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use lru::LruCache;
@@ -62,7 +62,10 @@ impl Drop for Leader<'_> {
         // Synchronous cleanup also runs on task abort. Never remove a newer
         // registration for the same key after a concurrent cache clear.
         let mut map = self.cache.inflight.lock().unwrap();
-        if map.get(self.key).is_some_and(|f| Arc::ptr_eq(&f.error, &self.error)) {
+        if map
+            .get(self.key)
+            .is_some_and(|f| Arc::ptr_eq(&f.error, &self.error))
+        {
             map.remove(self.key);
         }
     }
@@ -81,7 +84,11 @@ impl Waiter {
                 status.latency = 0.0;
                 Ok(status)
             }
-            Err(msg) => Err(self.error.get().map(copy_error).unwrap_or_else(|| McError::invalid_response(msg))),
+            Err(msg) => Err(self
+                .error
+                .get()
+                .map(copy_error)
+                .unwrap_or_else(|| McError::invalid_response(msg))),
         })
     }
 }
@@ -90,7 +97,7 @@ fn copy_error(err: &McError) -> McError {
     match err {
         McError::Network(e) => e.clone().into(),
         McError::Config(e) => e.clone().into(),
-        #[cfg(feature="proxy")]
+        #[cfg(feature = "proxy")]
         McError::Proxy(e) => e.clone().into(),
         McError::Io(e) => std::io::Error::new(e.kind(), e.to_string()).into(),
         McError::Protocol(crate::ProtocolError::InvalidResponse(s)) => McError::invalid_response(s),
@@ -102,7 +109,7 @@ fn copy_error(err: &McError) -> McError {
 
 #[derive(Clone)]
 struct Entry {
-    status:    ServerStatus,
+    status: ServerStatus,
     /// Wall-clock time when this entry was stored.  Used to compute TTL expiry.
     stored_at: SystemTime,
 }
@@ -142,20 +149,23 @@ impl ResponseCache {
     /// Entries older than `ttl` are treated as expired on next access.
     /// When the cache is full the least-recently-used entry is evicted.
     pub fn new(ttl: Duration, capacity: usize) -> Self {
-        let cap = NonZeroUsize::new(capacity.max(1))
-            .expect("response cache capacity must be > 0");
+        let cap = NonZeroUsize::new(capacity.max(1)).expect("response cache capacity must be > 0");
         Self {
-            entries:  Arc::new(RwLock::new(LruCache::new(cap))),
+            entries: Arc::new(RwLock::new(LruCache::new(cap))),
             inflight: Arc::default(),
             ttl,
         }
     }
 
     /// `true` when the cache is active (TTL > 0).
-    pub fn is_enabled(&self) -> bool { !self.ttl.is_zero() }
+    pub fn is_enabled(&self) -> bool {
+        !self.ttl.is_zero()
+    }
 
     /// Current TTL setting.
-    pub fn ttl(&self) -> Duration { self.ttl }
+    pub fn ttl(&self) -> Duration {
+        self.ttl
+    }
 
     /// Try to return a non-expired cached [`ServerStatus`] for `key`.
     ///
@@ -166,14 +176,16 @@ impl ResponseCache {
     ///
     /// On a hit, the returned status has `cached = true` and `latency = 0.0`.
     pub async fn get(&self, key: &str) -> Option<ServerStatus> {
-        if !self.is_enabled() { return None; }
+        if !self.is_enabled() {
+            return None;
+        }
         let mut cache = self.entries.write().await;
-        let entry     = cache.get(key)?;
+        let entry = cache.get(key)?;
         if entry.stored_at.elapsed().unwrap_or(Duration::MAX) >= self.ttl {
             return None;
         }
         let mut status = entry.status.clone();
-        status.cached  = true;
+        status.cached = true;
         status.latency = 0.0;
         Some(status)
     }
@@ -184,11 +196,16 @@ impl ResponseCache {
     /// If the cache is disabled this is a no-op (but the broadcast still fires
     /// if an in-flight entry exists, releasing any waiting subscribers).
     pub async fn insert(&self, key: String, status: ServerStatus) {
-        if !self.is_enabled() { return; }
+        if !self.is_enabled() {
+            return;
+        }
 
         // Store in LRU first so subscribers can immediately read from cache
         {
-            let entry = Entry { status: status.clone(), stored_at: SystemTime::now() };
+            let entry = Entry {
+                status: status.clone(),
+                stored_at: SystemTime::now(),
+            };
             self.entries.write().await.put(key.clone(), entry);
         }
 
@@ -228,23 +245,38 @@ impl ResponseCache {
         &self,
         key: &str,
     ) -> Option<broadcast::Receiver<Result<ServerStatus, String>>> {
-        if !self.is_enabled() { return None; }
+        if !self.is_enabled() {
+            return None;
+        }
         self.register(key).err().map(|w| w.rx)
     }
 
     fn register(&self, key: &str) -> Result<Arc<OnceLock<McError>>, Waiter> {
         let mut map = self.inflight.lock().unwrap();
         if let Some(f) = map.get(key) {
-            return Err(Waiter {rx: f.sender.subscribe(), error: f.error.clone()});
+            return Err(Waiter {
+                rx: f.sender.subscribe(),
+                error: f.error.clone(),
+            });
         }
         let error = Arc::new(OnceLock::new());
         let (sender, _) = broadcast::channel(1);
-        map.insert(key.to_owned(), Flight {sender, error: error.clone()});
+        map.insert(
+            key.to_owned(),
+            Flight {
+                sender,
+                error: error.clone(),
+            },
+        );
         Ok(error)
     }
 
     pub(crate) fn claim<'a>(&'a self, key: &'a str) -> Result<Leader<'a>, Waiter> {
-        self.register(key).map(|error| Leader { cache: self, key, error })
+        self.register(key).map(|error| Leader {
+            cache: self,
+            key,
+            error,
+        })
     }
 
     /// Clear cached entries while allowing active requests to finish.
@@ -252,7 +284,10 @@ impl ResponseCache {
         self.entries.write().await.clear();
         // Active clients still own their requests. Retain their registrations
         // so completion cannot wake a different generation of waiters.
-        self.inflight.lock().unwrap().retain(|_, f| Arc::strong_count(&f.error) > 1);
+        self.inflight
+            .lock()
+            .unwrap()
+            .retain(|_, f| Arc::strong_count(&f.error) > 1);
     }
 
     /// Whether there are no stored entries.

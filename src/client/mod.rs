@@ -2,26 +2,28 @@
 pub mod builder;
 pub mod facade;
 
-pub use builder::{JavaPingBuilder, BedrockPingBuilder, ServerPingBuilder};
-pub use facade::{ping_java, ping_bedrock};
+pub use builder::{BedrockPingBuilder, JavaPingBuilder, ServerPingBuilder};
+pub use facade::{ping_bedrock, ping_java};
 
 use std::time::Duration;
 
-use crate::core::{dns::DnsResolver, cache::{ResponseCache, DEFAULT_RESPONSE_CACHE_SIZE}, address};
+use crate::core::{
+    address,
+    cache::{DEFAULT_RESPONSE_CACHE_SIZE, ResponseCache},
+    dns::DnsResolver,
+};
 use crate::error::McError;
 use crate::models::*;
 use crate::protocol::{
-    bedrock::BedrockProtocol,
-    java_modern::JavaModernProtocol,
-    PingProtocol, ResolvedTarget,
+    PingProtocol, ResolvedTarget, bedrock::BedrockProtocol, java_modern::JavaModernProtocol,
 };
 use crate::proxy::ProxyConfig;
 use crate::status::{BedrockServerStatus, JavaServerStatus};
 
-const DEFAULT_TIMEOUT:        Duration = Duration::from_secs(10);
-const DEFAULT_MAX_PARALLEL:   usize    = 10;
-const JAVA_DEFAULT_PORT:      u16      = 25565;
-const BEDROCK_DEFAULT_PORT:   u16      = 19132;
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+const DEFAULT_MAX_PARALLEL: usize = 10;
+const JAVA_DEFAULT_PORT: u16 = 25565;
+const BEDROCK_DEFAULT_PORT: u16 = 19132;
 
 // ─── McClient ─────────────────────────────────────────────────────────────────
 
@@ -48,25 +50,31 @@ const BEDROCK_DEFAULT_PORT:   u16      = 19132;
 /// ```
 #[derive(Clone)]
 pub struct McClient {
-    pub(crate) timeout:        Duration,
-    pub(crate) max_parallel:   usize,
-    pub(crate) dns:            DnsResolver,
+    pub(crate) timeout: Duration,
+    pub(crate) max_parallel: usize,
+    pub(crate) dns: DnsResolver,
     pub(crate) response_cache: ResponseCache,
     #[cfg(feature = "proxy")]
-    pub(crate) proxy:          Option<ProxyConfig>,
+    pub(crate) proxy: Option<ProxyConfig>,
 }
 
 impl McClient {
     /// Return a [`McClientBuilder`] — the only way to construct a [`McClient`].
-    pub fn builder() -> McClientBuilder { McClientBuilder::new() }
+    pub fn builder() -> McClientBuilder {
+        McClientBuilder::new()
+    }
 
     // ─── Accessors ────────────────────────────────────────────────────────────
 
     /// Returns the configured request timeout.
-    pub fn timeout(&self) -> Duration { self.timeout }
+    pub fn timeout(&self) -> Duration {
+        self.timeout
+    }
 
     /// Returns the configured maximum number of concurrent pings in [`ping_many`](Self::ping_many).
-    pub fn max_parallel(&self) -> usize { self.max_parallel }
+    pub fn max_parallel(&self) -> usize {
+        self.max_parallel
+    }
 
     // ─── Tower ────────────────────────────────────────────────────────────────
 
@@ -103,21 +111,25 @@ impl McClient {
     /// The next ping to any host will re-resolve DNS from scratch.
     /// The response cache is unaffected — use [`clear_response_cache`](Self::clear_response_cache)
     /// to clear it separately.
-    pub async fn clear_caches(&self) { self.dns.clear().await; }
+    pub async fn clear_caches(&self) {
+        self.dns.clear().await;
+    }
 
     /// Clear the response cache only.
     ///
     /// The next ping to any cached server will perform a live network request.
     /// DNS/SRV caches are unaffected.
-    pub async fn clear_response_cache(&self) { self.response_cache.clear().await; }
+    pub async fn clear_response_cache(&self) {
+        self.response_cache.clear().await;
+    }
 
     /// Return a snapshot of current cache entry counts.
     ///
     /// Useful for monitoring and debugging — does not block any in-flight pings.
     pub async fn cache_stats(&self) -> CacheStats {
         CacheStats {
-            dns_entries:      self.dns.dns_len().await,
-            srv_entries:      self.dns.srv_len().await,
+            dns_entries: self.dns.dns_len().await,
+            srv_entries: self.dns.srv_len().await,
             response_entries: self.response_cache.len().await,
         }
     }
@@ -225,12 +237,20 @@ impl McClient {
         &self,
         servers: &[ServerInfo],
     ) -> Vec<(ServerInfo, Result<ServerStatus, McError>)> {
-        self.run_batch(servers, |s| self.server(&s.address, s.edition).into_future()).await
+        self.run_batch(servers, |s| {
+            self.server(&s.address, s.edition).into_future()
+        })
+        .await
     }
 
-    async fn run_batch<F>(&self, servers: &[ServerInfo], request: impl Fn(&ServerInfo) -> F)
-        -> Vec<(ServerInfo, Result<ServerStatus, McError>)>
-    where F: Future<Output = Result<ServerStatus, McError>> + Send + 'static {
+    async fn run_batch<F>(
+        &self,
+        servers: &[ServerInfo],
+        request: impl Fn(&ServerInfo) -> F,
+    ) -> Vec<(ServerInfo, Result<ServerStatus, McError>)>
+    where
+        F: Future<Output = Result<ServerStatus, McError>> + Send + 'static,
+    {
         use std::collections::HashMap;
         use tokio::task::JoinSet;
 
@@ -240,11 +260,15 @@ impl McClient {
         let mut out = Vec::with_capacity(servers.len());
         loop {
             while tasks.len() < self.max_parallel {
-                let Some(server) = servers_iter.next() else { break };
+                let Some(server) = servers_iter.next() else {
+                    break;
+                };
                 let handle = tasks.spawn(request(server));
                 pending.insert(handle.id(), server);
             }
-            let Some(joined) = tasks.join_next_with_id().await else { break };
+            let Some(joined) = tasks.join_next_with_id().await else {
+                break;
+            };
             let (id, result) = match joined {
                 Ok(pair) => pair,
                 Err(err) => (err.id(), Err(std::io::Error::other(err).into())),
@@ -266,44 +290,64 @@ impl McClient {
     }
 
     pub(crate) async fn ping_java_inner(&self, address: &str) -> Result<JavaServerStatus, McError> {
-        let s = self.ping_with(address, JAVA_DEFAULT_PORT, &JavaModernProtocol, true).await?;
+        let s = self
+            .ping_with(address, JAVA_DEFAULT_PORT, &JavaModernProtocol, true)
+            .await?;
         Ok(JavaServerStatus(s))
     }
 
-    pub(crate) async fn ping_bedrock_inner(&self, address: &str) -> Result<BedrockServerStatus, McError> {
+    pub(crate) async fn ping_bedrock_inner(
+        &self,
+        address: &str,
+    ) -> Result<BedrockServerStatus, McError> {
         #[cfg(feature = "proxy")]
         if let Some(proxy) = self.proxy_ref() {
             return Err(McError::proxy_udp_unsupported(proxy.addr().to_string()));
         }
-        let s = self.ping_with(address, BEDROCK_DEFAULT_PORT, &BedrockProtocol, false).await?;
+        let s = self
+            .ping_with(address, BEDROCK_DEFAULT_PORT, &BedrockProtocol, false)
+            .await?;
         Ok(BedrockServerStatus(s))
     }
 
     pub(crate) async fn ping_with<P: PingProtocol>(
         &self,
-        addr:         &str,
+        addr: &str,
         default_port: u16,
-        protocol:     &P,
-        try_srv:      bool,
+        protocol: &P,
+        try_srv: bool,
     ) -> Result<ServerStatus, McError> {
-        if self.timeout.is_zero() { return Err(McError::timeout()); }
-        let deadline = tokio::time::Instant::now().checked_add(self.timeout)
+        if self.timeout.is_zero() {
+            return Err(McError::timeout());
+        }
+        let deadline = tokio::time::Instant::now()
+            .checked_add(self.timeout)
             .ok_or_else(McError::timeout)?;
         let run = || async {
-            tokio::time::timeout_at(deadline, self.do_ping(addr, default_port, protocol, try_srv))
-                .await.unwrap_or_else(|_| Err(McError::timeout()))
+            tokio::time::timeout_at(
+                deadline,
+                self.do_ping(addr, default_port, protocol, try_srv),
+            )
+            .await
+            .unwrap_or_else(|_| Err(McError::timeout()))
         };
-        if !self.response_cache.is_enabled() { return run().await; }
+        if !self.response_cache.is_enabled() {
+            return run().await;
+        }
         let cache = &self.response_cache;
         let key = format!("{}:{}", protocol.name(), addr);
         tokio::time::timeout_at(deadline, async {
             loop {
-                if let Some(status) = cache.get(&key).await {return Ok(status);}
+                if let Some(status) = cache.get(&key).await {
+                    return Ok(status);
+                }
                 match cache.claim(&key) {
                     Err(waiter) => {
                         // A cancelled leader closes the channel. Re-elect one
                         // caller within the original deadline.
-                        if let Some(result) = waiter.receive().await { return result; }
+                        if let Some(result) = waiter.receive().await {
+                            return result;
+                        }
                     }
                     Ok(_leader) => {
                         // A previous leader may have finished between get and claim.
@@ -313,27 +357,31 @@ impl McClient {
                         }
                         let result = run().await;
                         match &result {
-                            Ok(status) => cache.insert(key.clone(),status.clone()).await,
-                            Err(err) => cache.insert_error(&key,err).await,
+                            Ok(status) => cache.insert(key.clone(), status.clone()).await,
+                            Err(err) => cache.insert_error(&key, err).await,
                         }
                         return result;
                     }
                 }
             }
-        }).await.map_err(|_| McError::timeout())?
+        })
+        .await
+        .map_err(|_| McError::timeout())?
     }
 
     async fn do_ping<P: PingProtocol>(
         &self,
-        addr:         &str,
+        addr: &str,
         default_port: u16,
-        protocol:     &P,
-        try_srv:      bool,
+        protocol: &P,
+        try_srv: bool,
     ) -> Result<ServerStatus, McError> {
         let (host, port, explicit_port) = address::parse(addr, default_port)?;
 
         let (actual_host, actual_port) = if try_srv && !explicit_port {
-            self.dns.lookup_srv(host, self.timeout).await
+            self.dns
+                .lookup_srv(host, self.timeout)
+                .await
                 .unwrap_or_else(|| (host.to_string(), port))
         } else {
             (host.to_string(), port)
@@ -342,22 +390,24 @@ impl McClient {
         let (resolved_addr, dns_info) = self.dns.resolve(&actual_host, actual_port).await?;
 
         let target = ResolvedTarget {
-            addr:     resolved_addr,
+            addr: resolved_addr,
             hostname: host.to_string(),
             dns_info,
         };
 
-        let result = protocol.ping(&target, self.timeout, self.proxy_ref()).await?;
+        let result = protocol
+            .ping(&target, self.timeout, self.proxy_ref())
+            .await?;
         Ok(ServerStatus {
-                    online:   true,
-                    ip:       resolved_addr.ip().to_string(),
-                    port:     resolved_addr.port(),
-                    hostname: host.to_string(),
-                    latency:  result.latency,
-                    dns:      Some(target.dns_info),
-                    data:     result.data,
-                    cached:   false,
-                    meta:     result.meta,
+            online: true,
+            ip: resolved_addr.ip().to_string(),
+            port: resolved_addr.port(),
+            hostname: host.to_string(),
+            latency: result.latency,
+            dns: Some(target.dns_info),
+            data: result.data,
+            cached: false,
+            meta: result.meta,
         })
     }
 }
@@ -381,31 +431,33 @@ impl McClient {
 /// | `proxy`            | none     |
 #[must_use = "call .build() to create the McClient"]
 pub struct McClientBuilder {
-    timeout:             Duration,
-    max_parallel:        usize,
-    dns_cache_size:      Option<usize>,
-    response_cache_ttl:  Option<Duration>,
+    timeout: Duration,
+    max_parallel: usize,
+    dns_cache_size: Option<usize>,
+    response_cache_ttl: Option<Duration>,
     response_cache_size: usize,
     #[cfg(feature = "proxy")]
-    proxy:               Option<ProxyConfig>,
+    proxy: Option<ProxyConfig>,
 }
 
 impl Default for McClientBuilder {
     fn default() -> Self {
         Self {
-            timeout:             DEFAULT_TIMEOUT,
-            max_parallel:        DEFAULT_MAX_PARALLEL,
-            dns_cache_size:      None,
-            response_cache_ttl:  None,
+            timeout: DEFAULT_TIMEOUT,
+            max_parallel: DEFAULT_MAX_PARALLEL,
+            dns_cache_size: None,
+            response_cache_ttl: None,
             response_cache_size: DEFAULT_RESPONSE_CACHE_SIZE,
             #[cfg(feature = "proxy")]
-            proxy:               None,
+            proxy: None,
         }
     }
 }
 
 impl McClientBuilder {
-    pub(crate) fn new() -> Self { Self::default() }
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
 
     /// Maximum time to wait for a single ping (default: 10 s).
     pub fn timeout(mut self, timeout: Duration) -> Self {
@@ -444,7 +496,7 @@ impl McClientBuilder {
     /// ```
     /// Zero is normalized to one for this limit.
     pub fn response_cache(mut self, ttl: Duration, size: usize) -> Self {
-        self.response_cache_ttl  = Some(ttl);
+        self.response_cache_ttl = Some(ttl);
         self.response_cache_size = size;
         self
     }
@@ -470,19 +522,19 @@ impl McClientBuilder {
     pub fn build(self) -> McClient {
         let dns = match self.dns_cache_size {
             Some(size) => DnsResolver::with_cache_size(size),
-            None       => DnsResolver::new(),
+            None => DnsResolver::new(),
         };
         let response_cache = match self.response_cache_ttl {
             Some(ttl) => ResponseCache::new(ttl, self.response_cache_size),
-            None      => ResponseCache::disabled(),
+            None => ResponseCache::disabled(),
         };
         McClient {
-            timeout:        self.timeout,
-            max_parallel:   self.max_parallel,
+            timeout: self.timeout,
+            max_parallel: self.max_parallel,
             dns,
             response_cache,
             #[cfg(feature = "proxy")]
-            proxy:          self.proxy,
+            proxy: self.proxy,
         }
     }
 }
@@ -498,13 +550,15 @@ mod tests {
             address: address.into(),
             edition: ServerEdition::Java,
         });
-        let results = client.run_batch(&servers, |s| {
-            let fail = s.address == "first";
-            async move {
-                assert!(!fail, "synthetic task failure");
-                Err(McError::timeout())
-            }
-        }).await;
+        let results = client
+            .run_batch(&servers, |s| {
+                let fail = s.address == "first";
+                async move {
+                    assert!(!fail, "synthetic task failure");
+                    Err(McError::timeout())
+                }
+            })
+            .await;
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].0.address, "first");
         assert!(matches!(results[0].1, Err(McError::Io(_))));

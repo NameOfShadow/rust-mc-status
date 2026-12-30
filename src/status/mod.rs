@@ -16,10 +16,10 @@
 //! Text formatting helpers ([`strip_formatting`], [`truncate_str`]) are
 //! re-exported here from [`core::fmt`](crate::core::fmt).
 
+pub mod bedrock;
 pub mod ext;
 pub mod java;
-pub mod bedrock;
 
+pub use bedrock::BedrockServerStatus;
 pub use ext::{StatusExt, strip_formatting, truncate_str};
 pub use java::JavaServerStatus;
-pub use bedrock::BedrockServerStatus;

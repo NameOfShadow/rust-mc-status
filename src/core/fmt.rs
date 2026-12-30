@@ -39,7 +39,7 @@
 /// assert_eq!(strip_formatting("§a§b§l"), "");
 /// ```
 pub fn strip_formatting(s: &str) -> String {
-    let mut out   = String::with_capacity(s.len());
+    let mut out = String::with_capacity(s.len());
     let mut chars = s.chars();
     while let Some(c) = chars.next() {
         if c == '§' {

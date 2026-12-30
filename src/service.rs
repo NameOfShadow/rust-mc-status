@@ -48,12 +48,18 @@ pub struct PingRequestTower {
 impl PingRequestTower {
     /// Create a Java Edition ping request.
     pub fn java(address: impl Into<String>) -> Self {
-        Self { address: address.into(), edition: ServerEdition::Java }
+        Self {
+            address: address.into(),
+            edition: ServerEdition::Java,
+        }
     }
 
     /// Create a Bedrock Edition ping request.
     pub fn bedrock(address: impl Into<String>) -> Self {
-        Self { address: address.into(), edition: ServerEdition::Bedrock }
+        Self {
+            address: address.into(),
+            edition: ServerEdition::Bedrock,
+        }
     }
 }
 
@@ -112,8 +118,8 @@ impl McService {
 
 impl Service<PingRequestTower> for McService {
     type Response = PingResponseTower;
-    type Error    = McError;
-    type Future   = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+    type Error = McError;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
 
     fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         // McClient is always ready — no connection pool to exhaust.
@@ -124,8 +130,10 @@ impl Service<PingRequestTower> for McService {
         let client = self.client.clone();
         Box::pin(async move {
             let status = match req.edition {
-                ServerEdition::Java    => client.ping_java_inner(&req.address).await.map(|s| s.0),
-                ServerEdition::Bedrock => client.ping_bedrock_inner(&req.address).await.map(|s| s.0),
+                ServerEdition::Java => client.ping_java_inner(&req.address).await.map(|s| s.0),
+                ServerEdition::Bedrock => {
+                    client.ping_bedrock_inner(&req.address).await.map(|s| s.0)
+                }
             }?;
             Ok(PingResponseTower { status })
         })
@@ -161,7 +169,9 @@ pub struct McRetryPolicy {
 impl McRetryPolicy {
     /// Create a policy that allows up to `attempts` total tries (1 = no retry).
     pub fn new(attempts: usize) -> Self {
-        Self { remaining: attempts.saturating_sub(1) }
+        Self {
+            remaining: attempts.saturating_sub(1),
+        }
     }
 }
 
@@ -177,10 +187,10 @@ impl tower::retry::Policy<PingRequestTower, PingResponseTower, McError> for McRe
             return None;
         }
         let should_retry = match result {
-            Err(McError::Network(crate::error::NetworkError::Timeout))      => true,
+            Err(McError::Network(crate::error::NetworkError::Timeout)) => true,
             Err(McError::Network(crate::error::NetworkError::Connection(_))) => true,
-            Err(McError::Network(crate::error::NetworkError::Dns(_)))        => false, // DNS errors unlikely to resolve
-            _                                  => false,
+            Err(McError::Network(crate::error::NetworkError::Dns(_))) => false, // DNS errors unlikely to resolve
+            _ => false,
         };
         if should_retry {
             self.remaining -= 1;

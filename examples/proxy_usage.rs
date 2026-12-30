@@ -16,8 +16,8 @@
 //! Quick local SOCKS5: `ssh -D 1080 user@host`
 //! Quick local HTTP:   `docker run -p 3128:3128 sameersbn/squid`
 
-use rust_mc_status::{McClient, McError, ProxyConfig, StatusExt};
 use rust_mc_status::error::ProxyError;
+use rust_mc_status::{McClient, McError, ProxyConfig, StatusExt};
 use std::time::{Duration, Instant};
 
 fn sep() {
@@ -40,7 +40,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build();
 
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   ✅ {} | {} ms | {}", s.display_players(), s.latency_ms() as u32, s.motd_clean()),
+        Ok(s) => println!(
+            "   ✅ {} | {} ms | {}",
+            s.display_players(),
+            s.latency_ms() as u32,
+            s.motd_clean()
+        ),
         Err(e) => println!("   ❌ {e}  (is your proxy running on 127.0.0.1:1080?)"),
     }
 
@@ -54,14 +59,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("2. Authenticated SOCKS5");
     let client = McClient::builder()
         .timeout(Duration::from_secs(10))
-        .proxy(
-            ProxyConfig::socks5("proxy.example.com:1080")
-                .with_auth("username", "password")
-        )
+        .proxy(ProxyConfig::socks5("proxy.example.com:1080").with_auth("username", "password"))
         .build();
 
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   ✅ {} | {} ms", s.display_players(), s.latency_ms() as u32),
+        Ok(s) => println!(
+            "   ✅ {} | {} ms",
+            s.display_players(),
+            s.latency_ms() as u32
+        ),
         Err(e) => println!("   ❌ {e}"),
     }
 
@@ -82,7 +88,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build();
 
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   ✅ {} | {} ms | {}", s.display_players(), s.latency_ms() as u32, s.motd_clean()),
+        Ok(s) => println!(
+            "   ✅ {} | {} ms | {}",
+            s.display_players(),
+            s.latency_ms() as u32,
+            s.motd_clean()
+        ),
         Err(e) => println!("   ❌ {e}  (is your HTTP proxy running?)"),
     }
 
@@ -90,14 +101,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("\n3b. HTTP CONNECT proxy — authenticated");
     let client = McClient::builder()
         .timeout(Duration::from_secs(10))
-        .proxy(
-            ProxyConfig::http("squid.corp.example.com:3128")
-                .with_auth("proxyuser", "proxypass")
-        )
+        .proxy(ProxyConfig::http("squid.corp.example.com:3128").with_auth("proxyuser", "proxypass"))
         .build();
 
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   ✅ {} | {} ms", s.display_players(), s.latency_ms() as u32),
+        Ok(s) => println!(
+            "   ✅ {} | {} ms",
+            s.display_players(),
+            s.latency_ms() as u32
+        ),
         Err(e) => println!("   ❌ {e}"),
     }
 
@@ -123,7 +135,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(s) => println!("   ✅ Unexpected: {}", s.display_players()),
         Err(McError::Proxy(ProxyError::UdpUnsupported(addr))) => {
             println!("   ❌ ProxyUdpUnsupported({addr}) ← expected, no network attempt made");
-            println!("      Use ProxyConfig::socks5_with_udp() if your proxy supports UDP ASSOCIATE.");
+            println!(
+                "      Use ProxyConfig::socks5_with_udp() if your proxy supports UDP ASSOCIATE."
+            );
         }
         Err(e) => println!("   ❌ {e}"),
     }
@@ -158,11 +172,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build();
 
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   ✅ Java    {} | {} ms", s.display_players(), s.latency_ms() as u32),
+        Ok(s) => println!(
+            "   ✅ Java    {} | {} ms",
+            s.display_players(),
+            s.latency_ms() as u32
+        ),
         Err(e) => println!("   ❌ Java    {e}"),
     }
     match client.bedrock("geo.hivebedrock.network").await {
-        Ok(s)  => println!("   ✅ Bedrock {} | {} ms | {}", s.display_players(), s.latency_ms() as u32, s.edition()),
+        Ok(s) => println!(
+            "   ✅ Bedrock {} | {} ms | {}",
+            s.display_players(),
+            s.latency_ms() as u32,
+            s.edition()
+        ),
         Err(e) => println!("   ❌ Bedrock {e}"),
     }
 
@@ -183,14 +206,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // First call — goes through the proxy
     let t1 = Instant::now();
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   live  {} ms  cached: {}  (via proxy)", t1.elapsed().as_millis(), s.is_cached()),
+        Ok(s) => println!(
+            "   live  {} ms  cached: {}  (via proxy)",
+            t1.elapsed().as_millis(),
+            s.is_cached()
+        ),
         Err(e) => println!("   ❌ {e}"),
     }
 
     // Second call — served from memory, proxy not contacted
     let t2 = Instant::now();
     match client.java("mc.hypixel.net").await {
-        Ok(s)  => println!("   cache {} ms  cached: {}  (no proxy contact)", t2.elapsed().as_millis(), s.is_cached()),
+        Ok(s) => println!(
+            "   cache {} ms  cached: {}  (no proxy contact)",
+            t2.elapsed().as_millis(),
+            s.is_cached()
+        ),
         Err(e) => println!("   ❌ {e}"),
     }
 
@@ -219,7 +250,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("US", &us_client, "mc.hypixel.net"),
     ] {
         match client.java(server).await {
-            Ok(s)  => println!("   [{label}] ✅ {server} — {} | {} ms", s.display_players(), s.latency_ms() as u32),
+            Ok(s) => println!(
+                "   [{label}] ✅ {server} — {} | {} ms",
+                s.display_players(),
+                s.latency_ms() as u32
+            ),
             Err(e) => println!("   [{label}] ❌ {server} — {e}"),
         }
     }

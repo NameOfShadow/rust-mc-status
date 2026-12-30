@@ -80,7 +80,11 @@ impl IntoFuture for JavaPingBuilder {
         Box::pin(async move {
             // Apply per-request timeout override if present
             let client = match self.timeout {
-                Some(t) => { let mut c = self.client.clone(); c.timeout = t; c },
+                Some(t) => {
+                    let mut c = self.client.clone();
+                    c.timeout = t;
+                    c
+                }
                 None => self.client.clone(),
             };
             client.ping_java_inner(&self.address).await
@@ -141,7 +145,11 @@ impl IntoFuture for BedrockPingBuilder {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let client = match self.timeout {
-                Some(t) => { let mut c = self.client.clone(); c.timeout = t; c },
+                Some(t) => {
+                    let mut c = self.client.clone();
+                    c.timeout = t;
+                    c
+                }
                 None => self.client.clone(),
             };
             client.ping_bedrock_inner(&self.address).await
@@ -215,13 +223,15 @@ impl IntoFuture for ServerPingBuilder {
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
             let client = match self.timeout {
-                Some(t) => { let mut c = self.client.clone(); c.timeout = t; c },
+                Some(t) => {
+                    let mut c = self.client.clone();
+                    c.timeout = t;
+                    c
+                }
                 None => self.client.clone(),
             };
             match self.edition {
-                ServerEdition::Java => {
-                    client.ping_java_inner(&self.address).await.map(|s| s.0)
-                }
+                ServerEdition::Java => client.ping_java_inner(&self.address).await.map(|s| s.0),
                 ServerEdition::Bedrock => {
                     client.ping_bedrock_inner(&self.address).await.map(|s| s.0)
                 }

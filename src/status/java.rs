@@ -8,9 +8,9 @@ use std::fmt;
 
 use serde::Serialize;
 
-use crate::models::{ServerStatus, ServerData};
-use crate::core::fmt::strip_formatting;
 use super::ext::StatusExt;
+use crate::core::fmt::strip_formatting;
+use crate::models::{ServerData, ServerStatus};
 
 /// Typed wrapper around a Java Edition [`ServerStatus`].
 ///
@@ -138,11 +138,21 @@ impl JavaServerStatus {
 }
 
 impl StatusExt for JavaServerStatus {
-    fn latency_ms(&self) -> f64  { self.0.latency }
-    fn ip(&self) -> &str         { &self.0.ip }
-    fn hostname(&self) -> &str   { &self.0.hostname }
-    fn port(&self) -> u16        { self.0.port }
-    fn is_online(&self) -> bool  { self.0.online }
+    fn latency_ms(&self) -> f64 {
+        self.0.latency
+    }
+    fn ip(&self) -> &str {
+        &self.0.ip
+    }
+    fn hostname(&self) -> &str {
+        &self.0.hostname
+    }
+    fn port(&self) -> u16 {
+        self.0.port
+    }
+    fn is_online(&self) -> bool {
+        self.0.online
+    }
     fn display_players(&self) -> String {
         format!("{}/{}", self.players_online(), self.players_max())
     }
@@ -151,7 +161,8 @@ impl StatusExt for JavaServerStatus {
 impl fmt::Display for JavaServerStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            f, "{} [{} ms] {}/{} — {}",
+            f,
+            "{} [{} ms] {}/{} — {}",
             self.hostname(),
             self.latency_ms() as u32,
             self.players_online(),
@@ -164,14 +175,14 @@ impl fmt::Display for JavaServerStatus {
 impl fmt::Debug for JavaServerStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("JavaServerStatus")
-            .field("hostname",   &self.hostname())
-            .field("ip",         &self.ip())
-            .field("port",       &self.port())
+            .field("hostname", &self.hostname())
+            .field("ip", &self.ip())
+            .field("port", &self.port())
             .field("latency_ms", &self.latency_ms())
-            .field("cached",     &self.is_cached())
-            .field("version",    &self.version())
-            .field("players",    &self.display_players())
-            .field("motd",       &self.motd_clean())
+            .field("cached", &self.is_cached())
+            .field("version", &self.version())
+            .field("players", &self.display_players())
+            .field("motd", &self.motd_clean())
             .finish()
     }
 }

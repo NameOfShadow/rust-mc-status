@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("\n2. Pinging servers to populate DNS cache…");
     let t0 = Instant::now();
-    let _  = client.java("mc.hypixel.net").await;
+    let _ = client.java("mc.hypixel.net").await;
     let first_ping = t0.elapsed();
 
     let _ = client.bedrock("geo.hivebedrock.network:19132").await;
@@ -52,7 +52,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("   After 2 pings:");
     println!("   DNS entries : {}", stats.dns_entries);
     println!("   SRV entries : {}", stats.srv_entries);
-    println!("   First ping  : {:.0} ms (includes DNS + network)", first_ping.as_millis());
+    println!(
+        "   First ping  : {:.0} ms (includes DNS + network)",
+        first_ping.as_millis()
+    );
 
     // ─── 3. DNS cache hit ─────────────────────────────────────
     //
@@ -61,11 +64,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("\n3. Repeat ping (DNS from cache, network still happens)");
     let t1 = Instant::now();
-    let _  = client.java("mc.hypixel.net").await;
+    let _ = client.java("mc.hypixel.net").await;
     let cached_ping = t1.elapsed();
     let saved = first_ping.saturating_sub(cached_ping);
     println!("   Cached ping : {:.0} ms", cached_ping.as_millis());
-    println!("   Saved       : ~{:.0} ms (DNS lookup avoided)", saved.as_millis());
+    println!(
+        "   Saved       : ~{:.0} ms (DNS lookup avoided)",
+        saved.as_millis()
+    );
 
     // ─── 4. Clear DNS cache ───────────────────────────────────
 
@@ -100,13 +106,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.java("mc.hypixel.net").await {
         Ok(s) => {
             let elapsed = t2.elapsed();
-            println!("   ✅ {} ms — {} — cached: {}", elapsed.as_millis(), s.display_players(), s.is_cached());
+            println!(
+                "   ✅ {} ms — {} — cached: {}",
+                elapsed.as_millis(),
+                s.display_players(),
+                s.is_cached()
+            );
         }
         Err(e) => println!("   ❌ {e}"),
     }
 
     let stats = client.cache_stats().await;
-    println!("   Response entries : {} (populated)", stats.response_entries);
+    println!(
+        "   Response entries : {} (populated)",
+        stats.response_entries
+    );
 
     // ─── 6. Второй пинг — из response кэша ───────────────────
 
@@ -115,7 +129,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match client.java("mc.hypixel.net").await {
         Ok(s) => {
             let elapsed = t3.elapsed();
-            println!("   ✅ {} ms — {} — cached: {}", elapsed.as_millis(), s.display_players(), s.is_cached());
+            println!(
+                "   ✅ {} ms — {} — cached: {}",
+                elapsed.as_millis(),
+                s.display_players(),
+                s.is_cached()
+            );
             if s.is_cached() {
                 println!("   ⚡ Returned from cache instantly — no network request");
             }
@@ -139,7 +158,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for server in &servers {
         let t = Instant::now();
         match client.java(*server).await {
-            Ok(s)  => println!("   {} → {} ms (cached: {})", server, t.elapsed().as_millis(), s.is_cached()),
+            Ok(s) => println!(
+                "   {} → {} ms (cached: {})",
+                server,
+                t.elapsed().as_millis(),
+                s.is_cached()
+            ),
             Err(e) => println!("   {} → ❌ {e}", server),
         }
     }
@@ -157,8 +181,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let t4 = Instant::now();
     match client.java("mc.hypixel.net").await {
         Ok(s) => {
-            println!("   ✅ {} ms — cached: {} (DNS was still cached → faster than first ping)",
-                t4.elapsed().as_millis(), s.is_cached());
+            println!(
+                "   ✅ {} ms — cached: {} (DNS was still cached → faster than first ping)",
+                t4.elapsed().as_millis(),
+                s.is_cached()
+            );
         }
         Err(e) => println!("   ❌ {e}"),
     }

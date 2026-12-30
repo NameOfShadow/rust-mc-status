@@ -7,8 +7,7 @@ use rust_mc_status::McError;
 use rust_mc_status::error::ProtocolError;
 
 // Real pong string captured from The Hive (geo.hivebedrock.network)
-const HIVE_PONG: &str =
-    "MCPE;§bThe Hive;748;1.21.50;14000;unlimited;13960959692828669952;Minigames;Survival;1;19132;19133";
+const HIVE_PONG: &str = "MCPE;§bThe Hive;748;1.21.50;14000;unlimited;13960959692828669952;Minigames;Survival;1;19132;19133";
 
 // Real pong string from a vanilla Bedrock server
 const VANILLA_PONG: &str =
@@ -117,19 +116,28 @@ fn too_few_fields_is_protocol_error() {
 #[test]
 fn empty_string_is_protocol_error() {
     let e = parse("").expect_err("empty string should fail");
-    assert!(matches!(e, McError::Protocol(ProtocolError::InvalidResponse(_))));
+    assert!(matches!(
+        e,
+        McError::Protocol(ProtocolError::InvalidResponse(_))
+    ));
 }
 
 #[test]
 fn non_numeric_online_players_is_protocol_error() {
     let bad = "MCPE;Server;748;1.21.50;many;100";
     let e = parse(bad).expect_err("non-numeric online_players should fail");
-    assert!(matches!(e, McError::Protocol(ProtocolError::InvalidResponse(_))));
+    assert!(matches!(
+        e,
+        McError::Protocol(ProtocolError::InvalidResponse(_))
+    ));
 }
 
 #[test]
 fn non_numeric_max_players_is_protocol_error() {
     let bad = "MCPE;Server;748;1.21.50;10;alot";
     let e = parse(bad).expect_err("non-numeric max_players should fail");
-    assert!(matches!(e, McError::Protocol(ProtocolError::InvalidResponse(_))));
+    assert!(matches!(
+        e,
+        McError::Protocol(ProtocolError::InvalidResponse(_))
+    ));
 }

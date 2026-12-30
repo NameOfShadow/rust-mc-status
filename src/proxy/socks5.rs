@@ -19,20 +19,24 @@ pub struct ProxyAddr {
 
 impl ProxyAddr {
     pub fn new(host: impl Into<String>, port: u16) -> Self {
-        Self { host: host.into(), port }
+        Self {
+            host: host.into(),
+            port,
+        }
     }
 
     /// Parse `"host:port"`.
     pub fn parse(s: &str) -> Result<Self, crate::McError> {
         match s.rsplit_once(':') {
             Some((h, p)) => {
-                let port = p.parse::<u16>()
+                let port = p
+                    .parse::<u16>()
                     .map_err(|e| crate::McError::invalid_port(e.to_string()))?;
                 Ok(Self::new(h, port))
             }
-            None => Err(crate::McError::invalid_address(
-                format!("proxy address must be 'host:port', got '{s}'")
-            )),
+            None => Err(crate::McError::invalid_address(format!(
+                "proxy address must be 'host:port', got '{s}'"
+            ))),
         }
     }
 }
@@ -124,9 +128,9 @@ pub enum ProxyKind {
 /// ```
 #[derive(Debug, Clone)]
 pub struct ProxyConfig {
-    pub(crate) addr:        ProxyAddr,
-    pub(crate) auth:        Option<ProxyAuth>,
-    pub(crate) kind:        ProxyKind,
+    pub(crate) addr: ProxyAddr,
+    pub(crate) auth: Option<ProxyAuth>,
+    pub(crate) kind: ProxyKind,
     pub(crate) udp_support: UdpSupport,
 }
 
@@ -138,10 +142,9 @@ impl ProxyConfig {
     /// Bedrock pings will fail with `ProxyError::UdpUnsupported`.
     pub fn socks5(addr: impl AsRef<str>) -> Self {
         Self {
-            addr:        ProxyAddr::parse(addr.as_ref())
-                             .expect("invalid proxy address — use 'host:port'"),
-            auth:        None,
-            kind:        ProxyKind::Socks5,
+            addr: ProxyAddr::parse(addr.as_ref()).expect("invalid proxy address — use 'host:port'"),
+            auth: None,
+            kind: ProxyKind::Socks5,
             udp_support: UdpSupport::No,
         }
     }
@@ -149,10 +152,9 @@ impl ProxyConfig {
     /// Declare SOCKS5 UDP capability. Bedrock still returns `UdpUnsupported`.
     pub fn socks5_with_udp(addr: impl AsRef<str>) -> Self {
         Self {
-            addr:        ProxyAddr::parse(addr.as_ref())
-                             .expect("invalid proxy address — use 'host:port'"),
-            auth:        None,
-            kind:        ProxyKind::Socks5,
+            addr: ProxyAddr::parse(addr.as_ref()).expect("invalid proxy address — use 'host:port'"),
+            auth: None,
+            kind: ProxyKind::Socks5,
             udp_support: UdpSupport::Yes,
         }
     }
@@ -178,10 +180,9 @@ impl ProxyConfig {
     /// ```
     pub fn http(addr: impl AsRef<str>) -> Self {
         Self {
-            addr:        ProxyAddr::parse(addr.as_ref())
-                             .expect("invalid proxy address — use 'host:port'"),
-            auth:        None,
-            kind:        ProxyKind::Http,
+            addr: ProxyAddr::parse(addr.as_ref()).expect("invalid proxy address — use 'host:port'"),
+            auth: None,
+            kind: ProxyKind::Http,
             udp_support: UdpSupport::No, // HTTP CONNECT is TCP-only
         }
     }
@@ -202,8 +203,16 @@ impl ProxyConfig {
 
     // ── Accessors ─────────────────────────────────────────────────────────────
 
-    pub fn addr(&self)        -> &ProxyAddr         { &self.addr }
-    pub fn auth(&self)        -> Option<&ProxyAuth>  { self.auth.as_ref() }
-    pub fn kind(&self)        -> ProxyKind           { self.kind }
-    pub fn udp_support(&self) -> UdpSupport          { self.udp_support }
+    pub fn addr(&self) -> &ProxyAddr {
+        &self.addr
+    }
+    pub fn auth(&self) -> Option<&ProxyAuth> {
+        self.auth.as_ref()
+    }
+    pub fn kind(&self) -> ProxyKind {
+        self.kind
+    }
+    pub fn udp_support(&self) -> UdpSupport {
+        self.udp_support
+    }
 }

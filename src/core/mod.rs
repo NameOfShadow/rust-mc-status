@@ -14,8 +14,8 @@
 //! | [`fmt`] | Minecraft `§`-code stripping and Unicode-safe truncation |
 //! | [`time`] | Monotonic latency measurement via `tokio::time::Instant` |
 
-pub mod dns;
-pub mod cache;
 pub mod address;
-pub mod time;
+pub mod cache;
+pub mod dns;
 pub mod fmt;
+pub mod time;

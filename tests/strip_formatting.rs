@@ -37,7 +37,10 @@ fn newline_collapses_to_space() {
 #[test]
 fn hypixel_motd_strips_correctly() {
     let raw = "§f                 §aHypixel Network §c[1.8/1.21]\n§b§lEASTER EVENT";
-    assert_eq!(strip_formatting(raw), "Hypixel Network [1.8/1.21] EASTER EVENT");
+    assert_eq!(
+        strip_formatting(raw),
+        "Hypixel Network [1.8/1.21] EASTER EVENT"
+    );
 }
 
 #[test]

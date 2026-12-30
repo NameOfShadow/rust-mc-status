@@ -3,7 +3,7 @@
 //! Run with:
 //!   cargo run --example basic_usage
 
-use rust_mc_status::{ping_java, ping_bedrock, McClient, ServerEdition, StatusExt};
+use rust_mc_status::{McClient, ServerEdition, StatusExt, ping_bedrock, ping_java};
 use std::time::Duration;
 
 fn sep() {
@@ -21,11 +21,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("1. Facade — no client needed");
     match ping_java("mc.hypixel.net").await {
-        Ok(s)  => println!("   ✅ {} | {} ms | {}", s.display_players(), s.latency_ms() as u32, s.motd_clean()),
+        Ok(s) => println!(
+            "   ✅ {} | {} ms | {}",
+            s.display_players(),
+            s.latency_ms() as u32,
+            s.motd_clean()
+        ),
         Err(e) => println!("   ❌ Java: {e}"),
     }
     match ping_bedrock("geo.hivebedrock.network").await {
-        Ok(s)  => println!("   ✅ {} | {} ms | {}", s.display_players(), s.latency_ms() as u32, s.motd_clean()),
+        Ok(s) => println!(
+            "   ✅ {} | {} ms | {}",
+            s.display_players(),
+            s.latency_ms() as u32,
+            s.motd_clean()
+        ),
         Err(e) => println!("   ❌ Bedrock: {e}"),
     }
 
@@ -61,8 +71,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ─── 4. Per-request timeout override ─────────────────────────────────────
 
     println!("3. Java — per-request timeout (10 s)");
-    match client.java("mc.hypixel.net").timeout(Duration::from_secs(10)).await {
-        Ok(s)  => println!("   ✅ {} ms — {}", s.latency_ms() as u32, s.display_players()),
+    match client
+        .java("mc.hypixel.net")
+        .timeout(Duration::from_secs(10))
+        .await
+    {
+        Ok(s) => println!(
+            "   ✅ {} ms — {}",
+            s.latency_ms() as u32,
+            s.display_players()
+        ),
         Err(e) => println!("   ❌ {e}"),
     }
 
@@ -103,12 +121,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             // Pretty — human-readable
             let pretty = serde_json::to_string_pretty(&s)?;
-            println!("   pretty   :\n{}", pretty
-                .lines()
-                .take(12)
-                .map(|l| format!("     {l}"))
-                .collect::<Vec<_>>()
-                .join("\n"));
+            println!(
+                "   pretty   :\n{}",
+                pretty
+                    .lines()
+                    .take(12)
+                    .map(|l| format!("     {l}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
             println!("     … ({} bytes total)", compact.len());
         }
         Err(e) => println!("   ❌ {e}"),
@@ -141,12 +162,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ─── 8. Custom address type — Into<String> ───────────────────────────────
 
     println!("7. Custom address type (Into<String>)");
-    struct Host { addr: &'static str }
-    impl From<Host> for String {
-        fn from(h: Host) -> Self { h.addr.to_string() }
+    struct Host {
+        addr: &'static str,
     }
-    match client.java(Host { addr: "mc.hypixel.net" }).await {
-        Ok(s)  => println!("   ✅ {} ms — {}", s.latency_ms() as u32, s.display_players()),
+    impl From<Host> for String {
+        fn from(h: Host) -> Self {
+            h.addr.to_string()
+        }
+    }
+    match client
+        .java(Host {
+            addr: "mc.hypixel.net",
+        })
+        .await
+    {
+        Ok(s) => println!(
+            "   ✅ {} ms — {}",
+            s.latency_ms() as u32,
+            s.display_players()
+        ),
         Err(e) => println!("   ❌ {e}"),
     }
 
@@ -168,8 +202,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ─── 10. Error handling ───────────────────────────────────────────────────
 
     println!("9. Error handling — unreachable server");
-    match client.java("does-not-exist.invalid").timeout(Duration::from_secs(3)).await {
-        Ok(s)  => println!("   ✅ Unexpected: {}", s.display_players()),
+    match client
+        .java("does-not-exist.invalid")
+        .timeout(Duration::from_secs(3))
+        .await
+    {
+        Ok(s) => println!("   ✅ Unexpected: {}", s.display_players()),
         Err(e) => println!("   ❌ {} — this is expected", e),
     }
 

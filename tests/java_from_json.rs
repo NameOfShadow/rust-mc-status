@@ -1,7 +1,7 @@
 //! Unit tests for `JavaStatus::from_json`.
 
 use rust_mc_status::JavaStatus;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn parse(v: Value) -> JavaStatus {
     JavaStatus::from_json_test(v).expect("from_json should not fail on valid input")

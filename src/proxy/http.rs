@@ -37,13 +37,13 @@
 
 use std::time::Duration;
 
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-use crate::error::McError;
 use super::ProxyAuth;
+use crate::error::McError;
 
 /// Connect to `target_host:target_port` through an HTTP CONNECT proxy at
 /// `proxy_addr`, optionally with `auth` credentials.
@@ -52,11 +52,11 @@ use super::ProxyAuth;
 /// for the Minecraft handshake — callers treat it identically to a direct
 /// `TcpStream`.
 pub(crate) async fn connect(
-    proxy_addr:  &str,
+    proxy_addr: &str,
     target_host: &str,
     target_port: u16,
-    auth:        Option<&ProxyAuth>,
-    tout:        Duration,
+    auth: Option<&ProxyAuth>,
+    tout: Duration,
 ) -> Result<TcpStream, McError> {
     // ── 1. TCP connect to the proxy ───────────────────────────────────────────
     let mut stream = timeout(tout, TcpStream::connect(proxy_addr))
@@ -68,9 +68,7 @@ pub(crate) async fn connect(
 
     // ── 2. Send CONNECT request ───────────────────────────────────────────────
     let target = format!("{target_host}:{target_port}");
-    let mut req = format!(
-        "CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n"
-    );
+    let mut req = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n");
 
     if let Some(a) = auth {
         let credentials = format!("{}:{}", a.username, a.password);
@@ -96,12 +94,12 @@ pub(crate) async fn connect(
 
 /// Read HTTP response headers, stopping at the blank line (`\r\n\r\n`).
 async fn read_response(stream: &mut TcpStream, tout: Duration) -> Result<String, McError> {
-    let mut buf   = Vec::with_capacity(256);
-    let mut byte  = [0u8; 1];
+    let mut buf = Vec::with_capacity(256);
+    let mut byte = [0u8; 1];
 
     loop {
         match timeout(tout, stream.read_exact(&mut byte)).await {
-            Err(_)                                     => return Err(McError::timeout()),
+            Err(_) => return Err(McError::timeout()),
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                 // Proxy closed the socket before sending a complete response.
                 // Common causes: auth required but not provided, target blocked,
@@ -126,7 +124,9 @@ async fn read_response(stream: &mut TcpStream, tout: Duration) -> Result<String,
 
         // Guard against a misbehaving proxy sending an enormous response
         if buf.len() > 4096 {
-            return Err(McError::proxy_error("HTTP CONNECT response exceeds 4096 bytes"));
+            return Err(McError::proxy_error(
+                "HTTP CONNECT response exceeds 4096 bytes",
+            ));
         }
     }
 
@@ -138,17 +138,16 @@ async fn read_response(stream: &mut TcpStream, tout: Duration) -> Result<String,
 pub(crate) fn validate_connect_response(response: &str) -> Result<(), McError> {
     // Expected first line: "HTTP/1.x 200 ..."
     let status_line = response.lines().next().unwrap_or("");
-    let mut parts   = status_line.splitn(3, ' ');
+    let mut parts = status_line.splitn(3, ' ');
 
     // Skip HTTP version token
     parts.next();
 
-    let code: u16 = parts
-        .next()
-        .and_then(|s| s.parse().ok())
-        .ok_or_else(|| McError::proxy_error(
-            format!("could not parse HTTP CONNECT response: {status_line}")
-        ))?;
+    let code: u16 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| {
+        McError::proxy_error(format!(
+            "could not parse HTTP CONNECT response: {status_line}"
+        ))
+    })?;
 
     if (200..300).contains(&code) {
         Ok(())

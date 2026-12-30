@@ -2,8 +2,7 @@
 //! cloned sharing, and in-flight deduplication.
 
 use rust_mc_status::core::cache::ResponseCache;
-use rust_mc_status::models::{ServerData, ServerStatus, JavaStatus,
-                              JavaVersion, JavaPlayers};
+use rust_mc_status::models::{JavaPlayers, JavaStatus, JavaVersion, ServerData, ServerStatus};
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -11,25 +10,32 @@ use tokio::time::sleep;
 
 fn make_status(hostname: &str, latency: f64) -> ServerStatus {
     ServerStatus {
-        online:   true,
-        ip:       "1.2.3.4".into(),
-        port:     25565,
+        online: true,
+        ip: "1.2.3.4".into(),
+        port: 25565,
         hostname: hostname.into(),
         latency,
-        dns:      None,
-        cached:   false,
-        meta:     Default::default(),
-        data:     ServerData::Java(JavaStatus {
-            version:     JavaVersion { name: "1.21".into(), protocol: 767 },
-            players:     JavaPlayers { online: 10, max: 100, sample: None },
+        dns: None,
+        cached: false,
+        meta: Default::default(),
+        data: ServerData::Java(JavaStatus {
+            version: JavaVersion {
+                name: "1.21".into(),
+                protocol: 767,
+            },
+            players: JavaPlayers {
+                online: 10,
+                max: 100,
+                sample: None,
+            },
             description: "Test".into(),
-            favicon:     None,
-            map:         None,
-            gamemode:    None,
-            software:    None,
-            plugins:     None,
-            mods:        None,
-            raw_data:    serde_json::Value::Null,
+            favicon: None,
+            map: None,
+            gamemode: None,
+            software: None,
+            plugins: None,
+            mods: None,
+            raw_data: serde_json::Value::Null,
         }),
     }
 }
@@ -70,7 +76,7 @@ async fn insert_then_get_returns_cached_status() {
     cache.insert("key".into(), s.clone()).await;
 
     let hit = cache.get("key").await.expect("should be a cache hit");
-    assert!(hit.cached,     "cached flag should be true");
+    assert!(hit.cached, "cached flag should be true");
     assert_eq!(hit.latency, 0.0, "latency should be zeroed");
     assert_eq!(hit.hostname, "mc.hypixel.net");
 }
@@ -110,11 +116,17 @@ async fn entry_expires_after_ttl() {
     cache.insert("key".into(), make_status("host", 10.0)).await;
 
     // Should be present immediately
-    assert!(cache.get("key").await.is_some(), "should be a hit before TTL");
+    assert!(
+        cache.get("key").await.is_some(),
+        "should be a hit before TTL"
+    );
 
     // Wait for TTL to expire
     sleep(Duration::from_millis(60)).await;
-    assert!(cache.get("key").await.is_none(), "should be a miss after TTL");
+    assert!(
+        cache.get("key").await.is_none(),
+        "should be a miss after TTL"
+    );
 }
 
 #[tokio::test]
@@ -152,9 +164,18 @@ async fn lru_access_refreshes_order() {
 
     // Insert "c" — "b" should be evicted (now LRU), not "a"
     cache.insert("c".into(), make_status("c", 3.0)).await;
-    assert!(cache.get("a").await.is_some(), "a should survive (was accessed)");
-    assert!(cache.get("b").await.is_none(), "b should be evicted (was LRU)");
-    assert!(cache.get("c").await.is_some(), "c should survive (just inserted)");
+    assert!(
+        cache.get("a").await.is_some(),
+        "a should survive (was accessed)"
+    );
+    assert!(
+        cache.get("b").await.is_none(),
+        "b should be evicted (was LRU)"
+    );
+    assert!(
+        cache.get("c").await.is_some(),
+        "c should survive (just inserted)"
+    );
 }
 
 // ─── Clone shares state ───────────────────────────────────────────────────────
@@ -165,7 +186,10 @@ async fn cloned_cache_shares_entries() {
     let cache2 = cache1.clone();
 
     cache1.insert("key".into(), make_status("host", 5.0)).await;
-    assert!(cache2.get("key").await.is_some(), "clone should see inserted entry");
+    assert!(
+        cache2.get("key").await.is_some(),
+        "clone should see inserted entry"
+    );
 }
 
 #[tokio::test]
@@ -175,7 +199,10 @@ async fn clone_clear_affects_original() {
 
     cache1.insert("key".into(), make_status("host", 5.0)).await;
     cache2.clear().await;
-    assert!(cache1.get("key").await.is_none(), "clear on clone should affect original");
+    assert!(
+        cache1.get("key").await.is_none(),
+        "clear on clone should affect original"
+    );
 }
 
 // ─── In-flight deduplication ──────────────────────────────────────────────────
@@ -206,7 +233,9 @@ async fn subscriber_receives_result_after_insert() {
     let _ = cache.join_or_register("key").await;
 
     // Task B subscribes
-    let mut rx = cache.join_or_register("key").await
+    let mut rx = cache
+        .join_or_register("key")
+        .await
         .expect("second caller should get receiver");
 
     // Task A completes and inserts
@@ -226,7 +255,9 @@ async fn subscriber_receives_error_after_insert_error() {
     let _ = cache.join_or_register("key").await;
     let mut rx = cache.join_or_register("key").await.unwrap();
 
-    cache.insert_error("key", &rust_mc_status::McError::timeout()).await;
+    cache
+        .insert_error("key", &rust_mc_status::McError::timeout())
+        .await;
 
     let received = rx.recv().await.expect("should receive Err");
     assert!(received.is_err(), "should receive an error");
@@ -265,14 +296,18 @@ async fn concurrent_subscribers_all_receive_result() {
         let ready = ready.clone();
         let c = Arc::clone(&cache);
         set.spawn(async move {
-            let mut rx = c.join_or_register("key").await
+            let mut rx = c
+                .join_or_register("key")
+                .await
                 .expect("should get receiver");
             ready.wait().await;
             rx.recv().await
         });
     }
 
-    tokio::time::timeout(Duration::from_secs(2), ready.wait()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), ready.wait())
+        .await
+        .unwrap();
 
     // Insert the result
     cache.insert("key".into(), make_status("host", 7.0)).await;
@@ -283,5 +318,8 @@ async fn concurrent_subscribers_all_receive_result() {
         assert!(result.is_ok(), "subscriber should receive Ok");
         count += 1;
     }
-    assert_eq!(count, 10, "all 10 subscribers should have received the result");
+    assert_eq!(
+        count, 10,
+        "all 10 subscribers should have received the result"
+    );
 }
