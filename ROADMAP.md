@@ -9,7 +9,7 @@
 | 3.0.0 | Released | Typed async client, builder, Java/Bedrock, cache, proxy and Tower |
 | 3.0.1 | In progress, unreleased | Reliability, real user reports and fail-closed proxy behavior |
 | 3.0.2 | Planned | DNS/SRV, IPv6, protocol correctness and documentation |
-| 3.1.0 | Planned, priority | Modern Bedrock NetherNet + existing RakNet |
+| 3.1.0 | Planned, priority | Modern Bedrock NetherNet + existing RakNet; additive API ergonomics |
 | 3.2.0 | Candidate | Monitoring observations and optional Java legacy/Query, only after validation |
 | 3.3+ | Candidate | Ecosystem examples, integrations and features requested by actual users |
 
@@ -48,6 +48,24 @@ Mojang has moved modern Bedrock connectivity and server-list metadata toward Net
 - [ ] Demonstrate the same stable Rust API querying Java, legacy Bedrock and modern Bedrock.
 
 Sources: [Mojang protocol guide](https://github.com/Mojang/bedrock-protocol-docs/blob/main/additional_docs/NetherNetOnboardingGuide.md), [Geyser migration](https://geysermc.org/blog/preparing-for-nethernet/), [mcstatus demand](https://github.com/py-mine/mcstatus/issues/1220), [Home Assistant issue](https://github.com/home-assistant/core/issues/189458).
+
+## API usability — an easy start, a powerful SDK (3.0.2–3.1.0)
+
+**Goal:** make the first useful result obvious for a beginner while preserving the full typed, configurable SDK for experienced Rust developers. Keep the existing 3.x API and behavior compatible; improvements that add public API are targeted for 3.1.0, documentation can land earlier in 3.0.2.
+
+| Level | Entry point |
+| --- | --- |
+| Beginner | Existing `ping_java(address).await?` / `ping_bedrock(address).await?`; display useful status immediately. |
+| Everyday use | A default reusable client, simple status accessors, concise batch setup and recognizable error helpers. |
+| Advanced | The existing builder, explicit deadlines, caching, proxy, typed errors, Tower and protocol diagnostics. |
+
+- [ ] Add inherent convenience methods on typed status wrappers (for example `display_players()`, `motd_clean()`, `latency_ms()`, `is_cached()`) so common operations do not require importing `StatusExt`; retain the trait and identical behavior.
+- [ ] Implement `Default` for `McClient` using the existing builder defaults. Keep the builder as the configuration path; no hidden network operation or changed default policy during construction.
+- [ ] Add concise, additive `ServerInfo::java(address)` and `ServerInfo::bedrock(address)` constructors for mixed batches, retaining public fields and one result per input.
+- [ ] Provide simple error predicates/classification (such as `is_timeout()` and `is_connection_error()`) without removing the detailed `McError` hierarchy. Document the distinction between an unreachable server, DNS/transport failure, an invalid reply and an actual status; never turn an ambiguous error into a definite offline result.
+- [ ] Put a copyable, minimal installation + one-shot example first in both READMEs and crate-level docs. Follow with default client, batch, and advanced recipes; include a local fixture, expected result, cached-latency semantics, common failures and migration examples. Do not require learning advanced architecture to query one server.
+- [ ] Test from a separate fresh consumer crate on Rust 1.88 with default features (no hidden imports), then all optional feature sets, doctests and existing 3.x examples. Use explicit local Java and Bedrock fixtures; keep established APIs, JSON schema and error matching working. Check that the same simple workflow supports both editions.
+- [ ] Run a small usability experiment with five Rust newcomers: start from the README and a known local fixture. Record elapsed time including dependencies and compile, first blocker, unassisted success and whether they can understand a simulated timeout. Target at least 4/5 successful first queries within five minutes on a standardized ready toolchain (record cold and warm starts separately); do not claim perfect usability before the observation. Invite feedback, improve the highest-friction step, and retest.
 
 ## 3.2.0 — Monitoring SDK (validate before committing)
 
