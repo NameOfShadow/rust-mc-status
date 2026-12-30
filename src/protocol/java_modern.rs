@@ -24,7 +24,7 @@
 //! [`JavaModernProtocol`] is a zero-size unit struct — `Copy`, `Clone`, and
 //! `Default`.  No heap allocation occurs when dispatching a ping.
 
-use std::io::Cursor;
+
 use std::time::Duration;
 
 use serde_json::Value;
@@ -43,7 +43,7 @@ use crate::proxy::ProxyKind;
 use super::{PingProtocol, ResolvedTarget};
 
 const PROTOCOL_VERSION: i32   = 47;
-const READ_BUFFER_SIZE: usize  = 4096;
+const MAX_JSON_BYTES: usize = 32767 * 3;
 
 static STATUS_REQUEST: &[u8] = &[0x00];
 
@@ -64,16 +64,17 @@ impl PingProtocol for JavaModernProtocol {
         tout:    Duration,
         proxy:   Option<&ProxyConfig>,
     ) -> Result<PingResult, McError> {
-        let start = start_timer();
-        let mut stream = connect_tcp(target, proxy, tout).await?;
-        stream.set_nodelay(true).map_err(McError::Io)?;
-
-        send_packet(&mut stream, &build_handshake(&target.hostname, target.addr.port()), tout).await?;
-        send_packet(&mut stream, STATUS_REQUEST, tout).await?;
-
-        let (json, latency) = read_response(stream, start, tout).await?;
-        let data = ServerData::Java(JavaStatus::from_json(json)?);
-        Ok(PingResult::new(data, latency))
+        timeout(tout, async {
+            let start = start_timer();
+            let mut stream = connect_tcp(target, proxy, tout).await?;
+            stream.set_nodelay(true)?;
+            send_packet(&mut stream, &build_handshake(&target.hostname, target.addr.port()), tout).await?;
+            send_packet(&mut stream, STATUS_REQUEST, tout).await?;
+            let json = read_response(stream).await?;
+            let latency = elapsed_ms(start);
+            let data = ServerData::Java(JavaStatus::from_json(json)?);
+            Ok(PingResult::new(data, latency))
+        }).await.map_err(|_| McError::timeout())?
     }
 }
 
@@ -150,51 +151,43 @@ async fn send_packet(stream: &mut TcpStream, data: &[u8], tout: Duration) -> Res
         .map_err(McError::Io)
 }
 
-async fn read_response(
-    mut stream: TcpStream,
-    start:      tokio::time::Instant,
-    tout:       Duration,
-) -> Result<(Value, f64), McError> {
-    let mut resp     = Vec::new();
-    let mut buf      = [0u8; READ_BUFFER_SIZE];
-    let mut expected = None;
-
-    loop {
-        let n = timeout(tout, stream.read(&mut buf))
-            .await
-            .map_err(|_| McError::timeout())?
-            .map_err(McError::Io)?;
-        if n == 0 { break; }
-        resp.extend_from_slice(&buf[..n]);
-
-        if expected.is_none() && resp.len() >= 5 {
-            let mut cur = Cursor::new(&resp);
-            if let Ok(len) = read_varint(&mut cur) {
-                expected = Some(cur.position() as usize + len as usize);
-            }
-        }
-        if expected.is_some_and(|e| resp.len() >= e) { break; }
+// Packet length is a VarInt21. Restrict subsequent reads to this frame,
+// even if the server has already sent another packet.
+async fn read_response(mut stream: TcpStream) -> Result<Value, McError> {
+    let len = read_length(&mut stream, 3).await?;
+    if !(2..=MAX_JSON_BYTES + 10).contains(&len) {
+        return Err(McError::invalid_response("invalid status frame length"));
     }
-
-    if resp.is_empty() {
-        return Err(McError::invalid_response("empty response"));
-    }
-
-    let mut cur      = Cursor::new(&resp);
-    let _pkt_len     = read_varint(&mut cur)?;
-    if read_varint(&mut cur)? != 0x00 {
+    let mut frame = stream.take(len as u64);
+    if read_length(&mut frame, 5).await? != 0 {
         return Err(McError::invalid_response("unexpected packet id"));
     }
-    let json_len = read_varint(&mut cur)? as usize;
-    let pos      = cur.position() as usize;
-    let end      = pos
-        .checked_add(json_len)
-        .filter(|&e| e <= resp.len())
-        .ok_or_else(|| McError::invalid_response("json length exceeds packet"))?;
+    let json_len = read_length(&mut frame, 5).await?;
+    if json_len > MAX_JSON_BYTES || json_len as u64 != frame.limit() {
+        return Err(McError::invalid_response("JSON length does not match status frame"));
+    }
+    let mut bytes = vec![0; json_len];
+    frame.read_exact(&mut bytes).await.map_err(frame_error)?;
+    serde_json::from_slice(&bytes).map_err(|e| crate::error::ProtocolError::Json(e).into())
+}
 
-    let json    = serde_json::from_slice(&resp[pos..end]).map_err(|e| McError::from(crate::error::ProtocolError::Json(e)))?;
-    let latency = elapsed_ms(start);
-    Ok((json, latency))
+fn frame_error(err: std::io::Error) -> McError {
+    if err.kind() == std::io::ErrorKind::UnexpectedEof {
+        McError::invalid_response("truncated status frame")
+    } else { err.into() }
+}
+
+async fn read_length(reader: &mut (impl tokio::io::AsyncRead + Unpin), width: usize) -> Result<usize, McError> {
+    let mut value = 0u32;
+    for i in 0..width {
+        let byte = reader.read_u8().await.map_err(frame_error)?;
+        if i == 4 && byte > 7 {
+            return Err(McError::invalid_response("negative or overflowing VarInt"));
+        }
+        value |= u32::from(byte & 0x7f) << (7 * i);
+        if byte & 0x80 == 0 { return Ok(value as usize); }
+    }
+    Err(McError::invalid_response("VarInt too long"))
 }
 
 fn build_handshake(host: &str, port: u16) -> Vec<u8> {
@@ -217,21 +210,4 @@ pub(crate) fn write_varint(buf: &mut Vec<u8>, v: i32) {
         v >>= 7;
     }
     buf.push(v as u8);
-}
-
-pub(crate) fn read_varint<R: std::io::Read>(r: &mut R) -> Result<i32, McError> {
-    let (mut res, mut shift) = (0i32, 0u32);
-    loop {
-        let mut b = [0u8; 1];
-        r.read_exact(&mut b)
-            .map_err(|e| McError::invalid_response(e.to_string()))?;
-        let val = b[0] as i32;
-        res   |= (val & 0x7F) << shift;
-        shift += 7;
-        if shift > 35 {
-            return Err(McError::invalid_response("varint too long"));
-        }
-        if val & 0x80 == 0 { break; }
-    }
-    Ok(res)
 }

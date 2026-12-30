@@ -4,11 +4,7 @@
 //!
 //! # Bedrock / UDP note
 //!
-//! Both proxy kinds tunnel TCP only. Bedrock pings (UDP) through a proxy
-//! configured without [`UdpSupport::Yes`] return
-//! [`McError::Proxy(ProxyError::UdpUnsupported)`](crate::error::ProxyError)
-//! immediately. Use [`ProxyConfig::socks5_with_udp`] to opt-in when your
-//! SOCKS5 proxy genuinely supports UDP ASSOCIATE.
+//! All proxied Bedrock requests fail until UDP ASSOCIATE is implemented.
 
 use std::fmt;
 
@@ -75,7 +71,7 @@ pub enum UdpSupport {
     /// No UDP support (default). Bedrock pings return an error immediately.
     #[default]
     No,
-    /// Proxy supports UDP ASSOCIATE. Bedrock pings are routed through it.
+    /// Declared proxy capability only. The client cannot relay UDP yet.
     Yes,
 }
 
@@ -101,7 +97,7 @@ pub enum ProxyKind {
 /// | Constructor | Protocol | Auth | UDP (Bedrock) |
 /// |---|---|---|---|
 /// | [`socks5`](Self::socks5) | SOCKS5 | optional | No |
-/// | [`socks5_with_udp`](Self::socks5_with_udp) | SOCKS5 | optional | Yes |
+/// | [`socks5_with_udp`](Self::socks5_with_udp) | SOCKS5 | optional | No |
 /// | [`http`](Self::http) | HTTP CONNECT | optional | No |
 ///
 /// # Examples
@@ -116,7 +112,7 @@ pub enum ProxyKind {
 /// let cfg = ProxyConfig::socks5("proxy.example.com:1080")
 ///     .with_auth("alice", "s3cr3t");
 ///
-/// // SOCKS5 — with UDP (Bedrock support)
+/// // SOCKS5 — declare UDP capability (currently unused)
 /// let cfg = ProxyConfig::socks5_with_udp("10.0.0.1:1080");
 ///
 /// // HTTP CONNECT — anonymous
@@ -140,8 +136,6 @@ impl ProxyConfig {
     /// SOCKS5 proxy for Java Edition (TCP) only.
     ///
     /// Bedrock pings will fail with `ProxyError::UdpUnsupported`.
-    /// Use [`socks5_with_udp`](Self::socks5_with_udp) if your proxy
-    /// supports UDP ASSOCIATE.
     pub fn socks5(addr: impl AsRef<str>) -> Self {
         Self {
             addr:        ProxyAddr::parse(addr.as_ref())
@@ -152,7 +146,7 @@ impl ProxyConfig {
         }
     }
 
-    /// SOCKS5 proxy with UDP ASSOCIATE support (usable for Bedrock too).
+    /// Declare SOCKS5 UDP capability. Bedrock still returns `UdpUnsupported`.
     pub fn socks5_with_udp(addr: impl AsRef<str>) -> Self {
         Self {
             addr:        ProxyAddr::parse(addr.as_ref())

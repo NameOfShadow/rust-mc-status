@@ -95,7 +95,7 @@ pub enum McError {
 // ─── NetworkError ─────────────────────────────────────────────────────────────
 
 /// Errors that occur at the network layer before any Minecraft protocol is spoken.
-#[derive(Error, Debug)]
+#[derive(Error, Debug, Clone)]
 pub enum NetworkError {
     /// DNS hostname resolution failed.
     ///
@@ -155,7 +155,7 @@ pub enum ProtocolError {
 ///
 /// These errors always indicate a bug or user input error — the library cannot
 /// resolve them on its own.
-#[derive(Error, Debug)]
+#[derive(Error, Debug, Clone)]
 pub enum ConfigError {
     /// An unrecognised server edition string was provided.
     ///
@@ -183,7 +183,7 @@ pub enum ConfigError {
 ///
 /// Only available when the `proxy` feature is enabled.
 #[cfg(feature = "proxy")]
-#[derive(Error, Debug)]
+#[derive(Error, Debug, Clone)]
 pub enum ProxyError {
     /// The SOCKS5 or HTTP CONNECT proxy rejected or dropped the connection.
     ///
@@ -192,15 +192,9 @@ pub enum ProxyError {
     #[error("Proxy error: {0}")]
     Connection(String),
 
-    /// The configured proxy does not support UDP ASSOCIATE, which is required
-    /// for Bedrock Edition pings (UDP-based RakNet protocol).
-    ///
-    /// Solutions:
-    /// - Use [`ProxyConfig::socks5_with_udp`](crate::proxy::ProxyConfig::socks5_with_udp)
-    ///   if your proxy genuinely supports UDP ASSOCIATE.
-    /// - Omit the proxy for Bedrock pings and connect directly.
-    /// - Route UDP at the OS level (e.g. `tun2socks`) instead.
-    #[error("Proxy '{0}' does not support UDP — Bedrock pings require UDP ASSOCIATE")]
+    /// Bedrock requires UDP ASSOCIATE, which this client does not implement.
+    /// No direct packet is sent while a proxy is configured.
+    #[error("UDP relay via proxy '{0}' is unsupported — Bedrock requires UDP ASSOCIATE")]
     UdpUnsupported(String),
 }
 

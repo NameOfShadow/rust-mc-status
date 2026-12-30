@@ -172,6 +172,7 @@ impl ServerStatus {
 /// implemented. Both are serialised with `#[serde(skip)]` until then.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(tag = "edition", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)] // Boxing JavaStatus would break 3.x constructors.
 pub enum ServerData {
     /// Java Edition — modern handshake (protocol 1.7 / version 47+).
     Java(JavaStatus),

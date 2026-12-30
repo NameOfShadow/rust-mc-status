@@ -8,7 +8,7 @@
 //! | Constructor | Protocol | UDP (Bedrock) | Auth |
 //! |-------------|----------|--------------|------|
 //! | [`ProxyConfig::socks5`] | SOCKS5 | No | optional |
-//! | [`ProxyConfig::socks5_with_udp`] | SOCKS5 + UDP ASSOCIATE | Yes | optional |
+//! | [`ProxyConfig::socks5_with_udp`] | SOCKS5 | No | optional |
 //! | [`ProxyConfig::http`] | HTTP CONNECT | No | optional (Basic) |
 //!
 //! # Quick start
@@ -32,15 +32,8 @@
 //!
 //! # Bedrock and UDP
 //!
-//! Bedrock Edition uses UDP (RakNet).  Most SOCKS5 proxies and **all** HTTP
-//! CONNECT proxies do not support UDP.  Attempting a Bedrock ping through such
-//! a proxy returns
-//! [`McError::Proxy(ProxyError::UdpUnsupported)`](crate::error::ProxyError)
-//! immediately without making a network connection.
-//!
-//! Use [`ProxyConfig::socks5_with_udp`] only when your proxy server actually
-//! advertises UDP ASSOCIATE support (e.g. `dante` with `udp_relay yes`,
-//! or a `tun2socks` setup).
+//! Bedrock pings return `ProxyError::UdpUnsupported` for every proxy.
+//! UDP ASSOCIATE is not implemented. No direct UDP fallback is attempted.
 
 pub mod socks5;
 #[cfg(feature = "proxy")]

@@ -219,58 +219,38 @@ impl McClient {
 
     /// Ping multiple servers concurrently with bounded parallelism.
     ///
-    /// All tasks are spawned immediately — a [`Semaphore`] limits how many run
-    /// at once (`max_parallel`, default 10). Results are streamed back as they
-    /// complete so a slow or timed-out server never blocks the rest.
-    ///
-    /// When the response cache is enabled, duplicate addresses in the list
-    /// benefit from in-flight deduplication — only one real ping is made per
-    /// unique key regardless of how many times it appears.
-    ///
-    /// # Return value
-    ///
-    /// A `Vec` of `(ServerInfo, Result<ServerStatus, McError>)` pairs in
-    /// completion order (not input order).  Each entry either contains the
-    /// full [`ServerStatus`] or the error that occurred for that server.
-    ///
-    /// [`Semaphore`]: tokio::sync::Semaphore
-    ///
-    /// All tasks are spawned immediately — a [`Semaphore`] limits how many run
-    /// at once. Results stream back as they complete, so a slow or timed-out
-    /// server never blocks the rest.
-    ///
-    /// Duplicate addresses benefit from in-flight deduplication when the
-    /// response cache is enabled.
-    ///
-    /// [`Semaphore`]: tokio::sync::Semaphore
+    /// At most `max_parallel` tasks run at once. Returns one result per input
+    /// in completion order, including an I/O error for any failed task.
     pub async fn ping_many(
         &self,
         servers: &[ServerInfo],
     ) -> Vec<(ServerInfo, Result<ServerStatus, McError>)> {
-        use std::sync::Arc;
-        use tokio::sync::Semaphore;
+        self.run_batch(servers, |s| self.server(&s.address, s.edition).into_future()).await
+    }
+
+    async fn run_batch<F>(&self, servers: &[ServerInfo], request: impl Fn(&ServerInfo) -> F)
+        -> Vec<(ServerInfo, Result<ServerStatus, McError>)>
+    where F: Future<Output = Result<ServerStatus, McError>> + Send + 'static {
+        use std::collections::HashMap;
         use tokio::task::JoinSet;
 
-        let sem = Arc::new(Semaphore::new(self.max_parallel));
-        let mut set = JoinSet::new();
-
-        for s in servers {
-            let s   = s.clone();
-            let c   = self.clone();
-            let sem = Arc::clone(&sem);
-            set.spawn(async move {
-                let _permit = sem.acquire().await;
-                let result  = match s.edition {
-                    ServerEdition::Java    => c.ping_java_inner(&s.address).await.map(|j| j.0),
-                    ServerEdition::Bedrock => c.ping_bedrock_inner(&s.address).await.map(|b| b.0),
-                };
-                (s, result)
-            });
-        }
-
+        let mut tasks = JoinSet::new();
+        let mut pending = HashMap::new();
+        let mut servers_iter = servers.iter();
         let mut out = Vec::with_capacity(servers.len());
-        while let Some(Ok(item)) = set.join_next().await {
-            out.push(item);
+        loop {
+            while tasks.len() < self.max_parallel {
+                let Some(server) = servers_iter.next() else { break };
+                let handle = tasks.spawn(request(server));
+                pending.insert(handle.id(), server);
+            }
+            let Some(joined) = tasks.join_next_with_id().await else { break };
+            let (id, result) = match joined {
+                Ok(pair) => pair,
+                Err(err) => (err.id(), Err(std::io::Error::other(err).into())),
+            };
+            let server = pending.remove(&id).expect("registered task");
+            out.push((server.clone(), result));
         }
         out
     }
@@ -291,6 +271,10 @@ impl McClient {
     }
 
     pub(crate) async fn ping_bedrock_inner(&self, address: &str) -> Result<BedrockServerStatus, McError> {
+        #[cfg(feature = "proxy")]
+        if let Some(proxy) = self.proxy_ref() {
+            return Err(McError::proxy_udp_unsupported(proxy.addr().to_string()));
+        }
         let s = self.ping_with(address, BEDROCK_DEFAULT_PORT, &BedrockProtocol, false).await?;
         Ok(BedrockServerStatus(s))
     }
@@ -302,29 +286,41 @@ impl McClient {
         protocol:     &P,
         try_srv:      bool,
     ) -> Result<ServerStatus, McError> {
-        let cache_key = format!("{}:{}", protocol.name(), addr);
-
-        // 1. Completed cache
-        if let Some(cached) = self.response_cache.get(&cache_key).await {
-            return Ok(cached);
-        }
-
-        // 2. In-flight deduplication (thundering herd protection)
-        if let Some(mut rx) = self.response_cache.join_or_register(&cache_key).await {
-            return match rx.recv().await {
-                Ok(Ok(status)) => {
-                    let mut s = status;
-                    s.cached  = true;
-                    s.latency = 0.0;
-                    Ok(s)
+        if self.timeout.is_zero() { return Err(McError::timeout()); }
+        let deadline = tokio::time::Instant::now().checked_add(self.timeout)
+            .ok_or_else(McError::timeout)?;
+        let run = || async {
+            tokio::time::timeout_at(deadline, self.do_ping(addr, default_port, protocol, try_srv))
+                .await.unwrap_or_else(|_| Err(McError::timeout()))
+        };
+        if !self.response_cache.is_enabled() { return run().await; }
+        let cache = &self.response_cache;
+        let key = format!("{}:{}", protocol.name(), addr);
+        tokio::time::timeout_at(deadline, async {
+            loop {
+                if let Some(status) = cache.get(&key).await {return Ok(status);}
+                match cache.claim(&key) {
+                    Err(waiter) => {
+                        // A cancelled leader closes the channel. Re-elect one
+                        // caller within the original deadline.
+                        if let Some(result) = waiter.receive().await { return result; }
+                    }
+                    Ok(_leader) => {
+                        // A previous leader may have finished between get and claim.
+                        if let Some(status) = cache.get(&key).await {
+                            cache.notify(&key, status.clone());
+                            return Ok(status);
+                        }
+                        let result = run().await;
+                        match &result {
+                            Ok(status) => cache.insert(key.clone(),status.clone()).await,
+                            Err(err) => cache.insert_error(&key,err).await,
+                        }
+                        return result;
+                    }
                 }
-                Ok(Err(msg)) => Err(McError::invalid_response(msg)),
-                Err(_)       => self.do_ping(addr, default_port, protocol, try_srv, &cache_key).await,
-            };
-        }
-
-        // 3. We are the designated pinger
-        self.do_ping(addr, default_port, protocol, try_srv, &cache_key).await
+            }
+        }).await.map_err(|_| McError::timeout())?
     }
 
     async fn do_ping<P: PingProtocol>(
@@ -333,7 +329,6 @@ impl McClient {
         default_port: u16,
         protocol:     &P,
         try_srv:      bool,
-        cache_key:    &str,
     ) -> Result<ServerStatus, McError> {
         let (host, port, explicit_port) = address::parse(addr, default_port)?;
 
@@ -352,9 +347,8 @@ impl McClient {
             dns_info,
         };
 
-        match protocol.ping(&target, self.timeout, self.proxy_ref()).await {
-            Ok(result) => {
-                let status = ServerStatus {
+        let result = protocol.ping(&target, self.timeout, self.proxy_ref()).await?;
+        Ok(ServerStatus {
                     online:   true,
                     ip:       resolved_addr.ip().to_string(),
                     port:     resolved_addr.port(),
@@ -364,15 +358,7 @@ impl McClient {
                     data:     result.data,
                     cached:   false,
                     meta:     result.meta,
-                };
-                self.response_cache.insert(cache_key.to_string(), status.clone()).await;
-                Ok(status)
-            }
-            Err(e) => {
-                self.response_cache.insert_error(cache_key, &e).await;
-                Err(e)
-            }
-        }
+        })
     }
 }
 
@@ -428,12 +414,14 @@ impl McClientBuilder {
     }
 
     /// Maximum number of concurrent pings in [`McClient::ping_many`] (default: 10).
+    /// Zero is normalized to one for this limit.
     pub fn max_parallel(mut self, n: usize) -> Self {
-        self.max_parallel = n;
+        self.max_parallel = n.max(1);
         self
     }
 
     /// LRU capacity for the DNS/SRV cache (default: 1024).
+    /// Zero is normalized to one for this limit.
     pub fn dns_cache_size(mut self, size: usize) -> Self {
         self.dns_cache_size = Some(size);
         self
@@ -454,6 +442,7 @@ impl McClientBuilder {
     ///     .response_cache(Duration::from_secs(30), 100)
     ///     .build();
     /// ```
+    /// Zero is normalized to one for this limit.
     pub fn response_cache(mut self, ttl: Duration, size: usize) -> Self {
         self.response_cache_ttl  = Some(ttl);
         self.response_cache_size = size;
@@ -466,10 +455,10 @@ impl McClientBuilder {
         self
     }
 
-    /// Route all pings through a SOCKS5 proxy.
+    /// Route Java pings through SOCKS5 or HTTP CONNECT.
     ///
     /// Java Edition (TCP) is fully supported.
-    /// Bedrock Edition (UDP) requires [`ProxyConfig::socks5_with_udp`].
+    /// Bedrock returns `UdpUnsupported` for every configured proxy.
     #[cfg(feature = "proxy")]
     #[cfg_attr(docsrs, doc(cfg(feature = "proxy")))]
     pub fn proxy(mut self, proxy: ProxyConfig) -> Self {
@@ -495,5 +484,31 @@ impl McClientBuilder {
             #[cfg(feature = "proxy")]
             proxy:          self.proxy,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn failed_task_preserves_its_address_and_remaining_results() {
+        let client = McClient::builder().max_parallel(1).build();
+        let servers = ["first", "second"].map(|address| ServerInfo {
+            address: address.into(),
+            edition: ServerEdition::Java,
+        });
+        let results = client.run_batch(&servers, |s| {
+            let fail = s.address == "first";
+            async move {
+                assert!(!fail, "synthetic task failure");
+                Err(McError::timeout())
+            }
+        }).await;
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].0.address, "first");
+        assert!(matches!(results[0].1, Err(McError::Io(_))));
+        assert_eq!(results[1].0.address, "second");
+        assert!(matches!(results[1].1, Err(McError::Network(_))));
     }
 }

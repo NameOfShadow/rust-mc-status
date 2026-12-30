@@ -19,10 +19,7 @@
 //!
 //! # UDP and proxies
 //!
-//! UDP cannot be proxied through standard SOCKS5 or HTTP CONNECT.
-//! A proxy configured without [`UdpSupport::Yes`](crate::proxy::UdpSupport)
-//! causes an immediate [`ProxyError::UdpUnsupported`](crate::error::ProxyError)
-//! before any network connection is made.
+//! All proxies are rejected until UDP ASSOCIATE is implemented.
 //!
 //! # Unit struct design
 //!
@@ -36,8 +33,6 @@ use tokio::time::timeout;
 use crate::error::McError;
 use crate::models::{BedrockStatus, PingResult, ServerData};
 use crate::proxy::ProxyConfig;
-#[cfg(feature = "proxy")]
-use crate::proxy::UdpSupport;
 use super::{PingProtocol, ResolvedTarget};
 use crate::core::time::{start_timer, elapsed_ms};
 
@@ -62,13 +57,12 @@ impl PingProtocol for BedrockProtocol {
         tout:    Duration,
         proxy:   Option<&ProxyConfig>,
     ) -> Result<PingResult, McError> {
-        // Reject proxy configs that don't advertise UDP support.
-        #[cfg(feature = "proxy")]
-        if let Some(cfg) = proxy
-            && cfg.udp_support() != UdpSupport::Yes {
-                return Err(McError::proxy_udp_unsupported(cfg.addr().to_string()));
-            }
-        let _ = proxy; // silence unused warning when feature is disabled
+        if let Some(cfg) = proxy {
+            #[cfg(feature = "proxy")]
+            return Err(McError::proxy_udp_unsupported(cfg.addr().to_string()));
+            #[cfg(not(feature = "proxy"))]
+            return Err(McError::invalid_response(format!("UDP proxy unsupported: {}",cfg.addr())));
+        }
 
         let start  = start_timer();
         let socket = UdpSocket::bind("0.0.0.0:0").await.map_err(McError::Io)?;

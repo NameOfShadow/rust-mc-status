@@ -258,19 +258,21 @@ async fn concurrent_subscribers_all_receive_result() {
     // Register the pinger
     let _ = cache.join_or_register("key").await;
 
+    let ready = Arc::new(tokio::sync::Barrier::new(11));
     // Spawn 10 subscribers
     let mut set = JoinSet::new();
     for _ in 0..10 {
+        let ready = ready.clone();
         let c = Arc::clone(&cache);
         set.spawn(async move {
             let mut rx = c.join_or_register("key").await
                 .expect("should get receiver");
+            ready.wait().await;
             rx.recv().await
         });
     }
 
-    // Small yield to let subscribers register
-    sleep(Duration::from_millis(5)).await;
+    tokio::time::timeout(Duration::from_secs(2), ready.wait()).await.unwrap();
 
     // Insert the result
     cache.insert("key".into(), make_status("host", 7.0)).await;

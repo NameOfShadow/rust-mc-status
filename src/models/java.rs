@@ -112,15 +112,27 @@ impl JavaStatus {
 
     /// Parse a `JavaStatus` from the raw JSON value in the Status Response packet.
     ///
-    /// Handles two `description` shapes:
-    /// - Plain string: `"description": "A Minecraft Server"`
-    /// - Text object: `"description": { "text": "A Minecraft Server" }`
+    /// Flatten literal components in display order, retaining the original JSON.
     pub(crate) fn from_json(v: Value) -> Result<Self, McError> {
-        let desc = match &v["description"] {
-            Value::String(s) => s.clone(),
-            o if o.is_object() => o["text"].as_str().unwrap_or("").to_string(),
-            _ => String::new(),
-        };
+        fn append(value: &Value, out: &mut String) {
+            match value {
+                Value::String(text) => out.push_str(text),
+                Value::Array(parts) => {
+                    for part in parts { append(part, out); }
+                }
+                Value::Object(obj) => {
+                    if let Some(text) = obj.get("text").and_then(Value::as_str) {
+                        out.push_str(text);
+                    }
+                    if let Some(extra) = obj.get("extra") { append(extra, out); }
+                }
+                _ => {}
+            }
+        }
+
+        let mut desc = String::new();
+        append(&v["description"], &mut desc);
+
         Ok(JavaStatus {
             version: serde_json::from_value(v["version"].clone())
                 .map_err(|e| McError::from(crate::error::ProtocolError::Json(e)))?,

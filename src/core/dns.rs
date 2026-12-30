@@ -60,6 +60,8 @@ async fn global_resolver() -> Arc<Resolver<TokioRuntimeProvider>> {
 
 // ─── DnsResolver ─────────────────────────────────────────────────────────────
 
+type SrvCache = LruCache<String, ((String, u16), SystemTime)>;
+
 /// Per-client DNS and SRV cache.
 ///
 /// Cheaply `Clone`-able — all clones share the same underlying `Arc` caches.
@@ -70,7 +72,7 @@ pub struct DnsResolver {
     /// `"host:port"` → `(SocketAddr, timestamp)`
     dns_cache: Arc<RwLock<LruCache<String, (SocketAddr, SystemTime)>>>,
     /// `"hostname"` → `((srv_host, srv_port), timestamp)`
-    srv_cache: Arc<RwLock<LruCache<String, ((String, u16), SystemTime)>>>,
+    srv_cache: Arc<RwLock<SrvCache>>,
 }
 
 impl DnsResolver {
@@ -82,12 +84,9 @@ impl DnsResolver {
     /// Create a resolver with a custom LRU capacity.
     ///
     /// The same capacity is applied to both the DNS and SRV caches.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `size` is 0.
+    /// Zero is normalized to one.
     pub fn with_cache_size(size: usize) -> Self {
-        let cap = NonZeroUsize::new(size).expect("DNS cache size must be > 0");
+        let cap = NonZeroUsize::new(size).unwrap_or(NonZeroUsize::MIN);
         Self {
             dns_cache: Arc::new(RwLock::new(LruCache::new(cap))),
             srv_cache: Arc::new(RwLock::new(LruCache::new(cap))),

@@ -212,70 +212,23 @@ mod proxy {
     }
 
     // ─── Bedrock rejects non-UDP proxy ────────────────────────────────────────
-    //
-    // We can't test the actual network call without a live server, but we can
-    // verify the error is returned via the McClient when proxy has no UDP.
-    // This is a lightweight check that the guard logic fires.
-
     #[tokio::test]
-    async fn bedrock_via_non_udp_socks5_returns_udp_unsupported() {
-        use rust_mc_status::{McClient, McError};
-        use rust_mc_status::error::ProxyError;
-
-        let client = McClient::builder()
-            .timeout(std::time::Duration::from_millis(100))
-            .proxy(ProxyConfig::socks5("127.0.0.1:1"))  // port 1 = unreachable, but error hits before connect
-            .build();
-
-        let err = client.bedrock("geo.hivebedrock.network")
-            .await
-            .expect_err("should fail with ProxyUdpUnsupported");
-
-        assert!(
-            matches!(err, McError::Proxy(ProxyError::UdpUnsupported(_))),
-            "expected ProxyUdpUnsupported, got {err:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn bedrock_via_http_proxy_returns_udp_unsupported() {
-        use rust_mc_status::{McClient, McError};
-        use rust_mc_status::error::ProxyError;
-
-        let client = McClient::builder()
-            .timeout(std::time::Duration::from_millis(100))
-            .proxy(ProxyConfig::http("127.0.0.1:1"))
-            .build();
-
-        let err = client.bedrock("geo.hivebedrock.network")
-            .await
-            .expect_err("HTTP proxy has no UDP");
-
-        assert!(
-            matches!(err, McError::Proxy(ProxyError::UdpUnsupported(_))),
-            "expected ProxyUdpUnsupported, got {err:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn bedrock_via_socks5_with_udp_does_not_return_udp_error() {
-        use rust_mc_status::{McClient, McError};
-        use rust_mc_status::error::ProxyError;
-
-        // port 1 = unreachable, so the ping fails — but NOT with UdpUnsupported
-        let client = McClient::builder()
-            .timeout(std::time::Duration::from_millis(100))
-            .proxy(ProxyConfig::socks5_with_udp("127.0.0.1:1"))
-            .build();
-
-        let err = client.bedrock("geo.hivebedrock.network")
-            .await
-            .expect_err("should fail (unreachable proxy)");
-
-        assert!(
-            !matches!(err, McError::Proxy(ProxyError::UdpUnsupported(_))),
-            "socks5_with_udp should NOT return UdpUnsupported, got {err:?}"
-        );
+    async fn bedrock_never_bypasses_proxy() {
+        use rust_mc_status::{McClient, McError, ProxyError};
+        let sink = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for proxy in [
+            ProxyConfig::socks5("127.0.0.1:1"),
+            ProxyConfig::http("127.0.0.1:1"),
+            ProxyConfig::socks5_with_udp("127.0.0.1:1"),
+        ] {
+            let client = McClient::builder()
+                .timeout(std::time::Duration::from_millis(100))
+                .proxy(proxy)
+                .build();
+            let err = client.bedrock(sink.local_addr().unwrap().to_string()).await.unwrap_err();
+            assert_eq!(sink.try_recv(&mut [0; 64]).unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+            assert!(matches!(err, McError::Proxy(ProxyError::UdpUnsupported(_))), "{err:?}");
+        }
     }
 
     // ─── Clone preserves all fields ───────────────────────────────────────────

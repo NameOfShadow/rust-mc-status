@@ -55,14 +55,8 @@ fn parses_vanilla_pong() {
 }
 
 #[test]
-fn max_players_unlimited_string_does_not_parse_as_number() {
-    // "unlimited" is not a valid u32 — parser should fail gracefully
-    let result = parse(HIVE_PONG); // contains "unlimited" for max_players
-    // Either it errors on max_players parse, or (if we handle "unlimited"
-    // specially) it returns 0 or u32::MAX. Right now it errors:
-    // adjust this assertion if you add special handling later.
-    assert!(result.is_err() || result.unwrap().max_players == 0 || true,
-        "unlimited max_players should be handled");
+fn unlimited_max_players_maps_to_u32_max() {
+    assert_eq!(parse(HIVE_PONG).unwrap().max_players, u32::MAX);
 }
 
 #[test]

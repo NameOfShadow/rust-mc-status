@@ -29,7 +29,8 @@
 //! `Err(RecvError::Closed)` and fall through to a direct ping.
 
 use std::num::NonZeroUsize;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use lru::LruCache;
@@ -42,13 +43,60 @@ use crate::models::ServerStatus;
 /// is used without an explicit size.
 pub(crate) const DEFAULT_RESPONSE_CACHE_SIZE: usize = 256;
 
-/// Maximum number of concurrent subscribers per in-flight key.
-///
-/// If more than 64 tasks simultaneously miss for the same key, excess
-/// subscribers will receive a `RecvError::Closed` and fall through to a
-/// direct ping.  This is a very conservative limit — real workloads
-/// rarely see more than a handful of concurrent misses.
-const INFLIGHT_CHANNEL_CAPACITY: usize = 64;
+// Keep the public low-level receiver's String error API. Client waiters
+// also retain a typed snapshot belonging to this specific registration.
+type Receiver = broadcast::Receiver<Result<ServerStatus, String>>;
+struct Flight {
+    error: Arc<OnceLock<McError>>,
+    sender: broadcast::Sender<Result<ServerStatus, String>>,
+}
+
+pub(crate) struct Leader<'a> {
+    cache: &'a ResponseCache,
+    key: &'a str,
+    error: Arc<OnceLock<McError>>,
+}
+
+impl Drop for Leader<'_> {
+    fn drop(&mut self) {
+        // Synchronous cleanup also runs on task abort. Never remove a newer
+        // registration for the same key after a concurrent cache clear.
+        let mut map = self.cache.inflight.lock().unwrap();
+        if map.get(self.key).is_some_and(|f| Arc::ptr_eq(&f.error, &self.error)) {
+            map.remove(self.key);
+        }
+    }
+}
+
+pub(crate) struct Waiter {
+    rx: Receiver,
+    error: Arc<OnceLock<McError>>,
+}
+
+impl Waiter {
+    pub(crate) async fn receive(mut self) -> Option<Result<ServerStatus, McError>> {
+        Some(match self.rx.recv().await.ok()? {
+            Ok(mut status) => {
+                status.cached = true;
+                status.latency = 0.0;
+                Ok(status)
+            }
+            Err(msg) => Err(self.error.get().map(copy_error).unwrap_or_else(|| McError::invalid_response(msg))),
+        })
+    }
+}
+
+fn copy_error(err: &McError) -> McError {
+    match err {
+        McError::Network(e) => e.clone().into(),
+        McError::Config(e) => e.clone().into(),
+        #[cfg(feature="proxy")]
+        McError::Proxy(e) => e.clone().into(),
+        McError::Io(e) => std::io::Error::new(e.kind(), e.to_string()).into(),
+        McError::Protocol(crate::ProtocolError::InvalidResponse(s)) => McError::invalid_response(s),
+        McError::Protocol(e) => McError::invalid_response(e.to_string()),
+    }
+}
 
 // ─── Internal entry ───────────────────────────────────────────────────────────
 
@@ -76,10 +124,7 @@ pub struct ResponseCache {
     /// A key is present here while a real ping is in progress.
     /// Removed when the ping completes (via [`insert`](Self::insert) or
     /// [`insert_error`](Self::insert_error)).
-    inflight: Arc<RwLock<std::collections::HashMap<
-        String,
-        broadcast::Sender<Result<ServerStatus, String>>,
-    >>>,
+    inflight: Arc<Mutex<HashMap<String, Flight>>>,
     /// Cache TTL.  `Duration::ZERO` = disabled.
     ttl: Duration,
 }
@@ -101,7 +146,7 @@ impl ResponseCache {
             .expect("response cache capacity must be > 0");
         Self {
             entries:  Arc::new(RwLock::new(LruCache::new(cap))),
-            inflight: Arc::new(RwLock::new(std::collections::HashMap::new())),
+            inflight: Arc::default(),
             ttl,
         }
     }
@@ -147,10 +192,13 @@ impl ResponseCache {
             self.entries.write().await.put(key.clone(), entry);
         }
 
-        // Notify in-flight subscribers and free the slot
-        let sender = self.inflight.write().await.remove(&key);
-        if let Some(tx) = sender {
-            let _ = tx.send(Ok(status)); // ignore Err (no subscribers) — that's fine
+        self.notify(&key, status);
+    }
+
+    pub(crate) fn notify(&self, key: &str, status: ServerStatus) {
+        let sender = self.inflight.lock().unwrap().remove(key);
+        if let Some(flight) = sender {
+            let _ = flight.sender.send(Ok(status)); // ignore Err (no subscribers) — that's fine
         }
     }
 
@@ -159,9 +207,10 @@ impl ResponseCache {
     /// The error message is broadcast as a `String` so subscribers can surface
     /// a meaningful error without cloning the original `McError`.
     pub async fn insert_error(&self, key: &str, err: &McError) {
-        let sender = self.inflight.write().await.remove(key);
-        if let Some(tx) = sender {
-            let _ = tx.send(Err(err.to_string()));
+        let sender = self.inflight.lock().unwrap().remove(key);
+        if let Some(flight) = sender {
+            let _ = flight.error.set(copy_error(err));
+            let _ = flight.sender.send(Err(err.to_string()));
         }
     }
 
@@ -180,21 +229,35 @@ impl ResponseCache {
         key: &str,
     ) -> Option<broadcast::Receiver<Result<ServerStatus, String>>> {
         if !self.is_enabled() { return None; }
-        let mut inflight = self.inflight.write().await;
-        if let Some(tx) = inflight.get(key) {
-            // Subscribe to the existing in-flight ping
-            return Some(tx.subscribe());
-        }
-        // Register as the pinger
-        let (tx, _) = broadcast::channel(INFLIGHT_CHANNEL_CAPACITY);
-        inflight.insert(key.to_string(), tx);
-        None
+        self.register(key).err().map(|w| w.rx)
     }
 
-    /// Clear all cached entries and all in-flight registrations.
+    fn register(&self, key: &str) -> Result<Arc<OnceLock<McError>>, Waiter> {
+        let mut map = self.inflight.lock().unwrap();
+        if let Some(f) = map.get(key) {
+            return Err(Waiter {rx: f.sender.subscribe(), error: f.error.clone()});
+        }
+        let error = Arc::new(OnceLock::new());
+        let (sender, _) = broadcast::channel(1);
+        map.insert(key.to_owned(), Flight {sender, error: error.clone()});
+        Ok(error)
+    }
+
+    pub(crate) fn claim<'a>(&'a self, key: &'a str) -> Result<Leader<'a>, Waiter> {
+        self.register(key).map(|error| Leader { cache: self, key, error })
+    }
+
+    /// Clear cached entries while allowing active requests to finish.
     pub async fn clear(&self) {
         self.entries.write().await.clear();
-        self.inflight.write().await.clear();
+        // Active clients still own their requests. Retain their registrations
+        // so completion cannot wake a different generation of waiters.
+        self.inflight.lock().unwrap().retain(|_, f| Arc::strong_count(&f.error) > 1);
+    }
+
+    /// Whether there are no stored entries.
+    pub async fn is_empty(&self) -> bool {
+        self.entries.read().await.is_empty()
     }
 
     /// Number of entries currently in the LRU (includes expired entries that
