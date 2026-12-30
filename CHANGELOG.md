@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Batch requests keep one result per input even if a worker fails. Zero parallelism and cache capacities become one. Zero response TTL still disables caching.
 - **Proxy behavior change.** In 3.0.0, `socks5_with_udp` could send Bedrock traffic directly. In 3.0.1 any configured proxy causes `ProxyError::UdpUnsupported` before DNS or UDP. Java TCP proxy support is unchanged. UDP ASSOCIATE remains unimplemented.
 - `full` enables `proxy` and `tower`. The declared minimum Rust version is 1.88, matching the locked Hickory dependencies. The 3.0 client API is preserved.
+- Updated dependencies within the Rust 1.88 limit. The `tower` feature no longer pulls in the unused HTTP middleware and compression stack. `pin-project-lite` remains a transitive dependency.
 
 ### Verification and limits
 

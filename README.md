@@ -219,7 +219,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Tower Middleware
 
-Enable with `features = ["tower"]`. Converts `McClient` into a standard `tower::Service` that works with the entire Tower ecosystem — rate limiting, retries, buffering, `tower-http` tracing, and any custom `tower::Layer`.
+Enable `features = ["tower"]` to wrap `McClient` as a `tower::Service<PingRequestTower>`. Use Tower for rate limits, retries, buffering and custom layers. See [tower_usage](examples/tower_usage.rs) for tracing.
 
 ```rust,no_run
 use tower::{Service, ServiceBuilder, ServiceExt};
